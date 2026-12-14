@@ -18,6 +18,8 @@ async function fetchPublicLiveMatches(supabase: ReturnType<typeof createClient>)
 
 export default function PublicLiveScoreClient() {
   const [rows, setRows] = useState<LiveMatchRow[]>([])
+  const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
+  const [logoUrl, setLogoUrl] = useState('')
   const [filterStatus, setFilterStatus] = useState<'all' | 'ongoing' | 'scheduled' | 'finished'>(
     'all'
   )
@@ -31,8 +33,16 @@ export default function PublicLiveScoreClient() {
 
   useEffect(() => {
     let active = true
-    void fetchPublicLiveMatches(supabase).then((res) => {
-      if (active) apply(res)
+    void Promise.all([
+      fetchPublicLiveMatches(supabase),
+      supabase.from('app_settings').select('app_title, logo_url').eq('id', 1).maybeSingle(),
+    ]).then(([res, settingsRes]) => {
+      if (!active) return
+      if (settingsRes.data) {
+        setAppTitle(settingsRes.data.app_title)
+        setLogoUrl(settingsRes.data.logo_url ?? '')
+      }
+      apply(res)
     })
 
     const channel = supabase
@@ -70,16 +80,26 @@ export default function PublicLiveScoreClient() {
     <div className="min-h-screen bg-slate-900 text-white p-4 md:p-8">
       <div className="max-w-5xl mx-auto space-y-6">
         <header className="bg-slate-800 p-5 md:p-6 rounded-xl border border-slate-700 flex flex-wrap justify-between items-center gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl md:text-2xl font-bold">SMASH Live Score</h1>
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                ● REALTIME
-              </span>
+          <div className="flex items-center gap-3">
+            {logoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logoUrl}
+                alt="Logo"
+                className="w-10 h-10 rounded-xl object-cover bg-white border border-slate-600 shrink-0"
+              />
+            )}
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg md:text-2xl font-bold">{appTitle} — Live Score</h1>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                  ● REALTIME
+                </span>
+              </div>
+              <p className="text-xs md:text-sm text-slate-400 mt-1">
+                Pantau skor pertandingan badminton secara langsung tanpa perlu refresh.
+              </p>
             </div>
-            <p className="text-xs md:text-sm text-slate-400 mt-1">
-              Pantau skor pertandingan badminton secara langsung tanpa perlu refresh.
-            </p>
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle compact />
@@ -92,7 +112,7 @@ export default function PublicLiveScoreClient() {
           </div>
         </header>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex overflow-x-auto gap-2 pb-1">
           {[
             { key: 'all', label: 'Semua' },
             { key: 'ongoing', label: 'Sedang Berlangsung' },
@@ -103,7 +123,7 @@ export default function PublicLiveScoreClient() {
               key={item.key}
               type="button"
               onClick={() => setFilterStatus(item.key as typeof filterStatus)}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
                 filterStatus === item.key
                   ? 'bg-indigo-600 text-white'
                   : 'bg-slate-800 text-slate-300 border border-slate-700'

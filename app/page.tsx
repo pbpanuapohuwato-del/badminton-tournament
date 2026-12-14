@@ -5,12 +5,19 @@ import PublicHomeClient from '@/components/PublicHomeClient'
 export default async function RootPage() {
   const [session, supabase] = await Promise.all([getSession(), createClient()])
 
-  const { data: tournaments } = await supabase
-    .from('tournaments')
-    .select('*')
-    .order('start_date', { ascending: false })
+  const [{ data: tournaments }, { data: settings }] = await Promise.all([
+    supabase.from('tournaments').select('*').order('start_date', { ascending: false }),
+    supabase.from('app_settings').select('app_title, logo_url').eq('id', 1).maybeSingle(),
+  ])
 
   const dashboardHref = session ? DASHBOARD_BY_ROLE[session.role] : null
 
-  return <PublicHomeClient tournaments={tournaments ?? []} dashboardHref={dashboardHref} />
+  return (
+    <PublicHomeClient
+      tournaments={tournaments ?? []}
+      dashboardHref={dashboardHref}
+      appTitle={settings?.app_title ?? 'BADMINTON PLANNER - PBSI POHUWATO'}
+      logoUrl={settings?.logo_url ?? null}
+    />
+  )
 }

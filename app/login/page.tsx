@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
@@ -15,8 +15,27 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+  const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
+  const [logoUrl, setLogoUrl] = useState('')
   const router = useRouter()
   const supabase = createClient()
+
+  useEffect(() => {
+    let active = true
+    void supabase
+      .from('app_settings')
+      .select('app_title, logo_url')
+      .eq('id', 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active || !data) return
+        setAppTitle(data.app_title)
+        setLogoUrl(data.logo_url ?? '')
+      })
+    return () => {
+      active = false
+    }
+  }, [supabase])
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode)
@@ -82,8 +101,16 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-900 px-4">
       <div className="w-full max-w-md rounded-xl bg-slate-800 p-8 shadow-2xl border border-slate-700">
-        <div className="mb-6 text-center">
-          <h1 className="text-2xl font-bold text-white">SMASH Tournament</h1>
+        <div className="mb-6 text-center flex flex-col items-center">
+          {logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoUrl}
+              alt="Logo"
+              className="w-14 h-14 rounded-xl object-cover bg-white border border-slate-600 mb-3"
+            />
+          )}
+          <h1 className="text-xl font-bold text-white">{appTitle}</h1>
           <p className="text-sm text-slate-400 mt-1">
             {mode === 'login' ? 'Silakan masuk ke akun Anda' : 'Buat akun baru untuk mendaftar turnamen'}
           </p>

@@ -21,9 +21,13 @@ const PUBLIC_STATUS_LABEL: Record<TournamentStatus, string> = {
 export default function PublicHomeClient({
   tournaments,
   dashboardHref,
+  appTitle,
+  logoUrl,
 }: {
   tournaments: Tables<'tournaments'>[]
   dashboardHref: string | null
+  appTitle: string
+  logoUrl: string | null
 }) {
   const [filter, setFilter] = useState<'all' | TournamentStatus>('all')
 
@@ -35,11 +39,21 @@ export default function PublicHomeClient({
     <div className="min-h-screen bg-slate-900 text-white p-4 md:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
         <header className="bg-slate-800 p-5 md:p-6 rounded-2xl border border-slate-700 flex flex-wrap justify-between items-center gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-white">SMASH Tournament</h1>
-            <p className="text-xs md:text-sm text-slate-400 mt-1">
-              Portal resmi turnamen bulutangkis, daftar peserta sah, dan live score.
-            </p>
+          <div className="flex items-center gap-3">
+            {logoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logoUrl}
+                alt="Logo"
+                className="w-11 h-11 rounded-xl object-cover bg-white border border-slate-600 shrink-0"
+              />
+            )}
+            <div>
+              <h1 className="text-xl md:text-2xl font-bold text-white">{appTitle}</h1>
+              <p className="text-xs md:text-sm text-slate-400 mt-0.5">
+                Portal resmi turnamen bulutangkis, daftar peserta sah, dan live score.
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2 items-center">
             <ThemeToggle />
@@ -67,7 +81,7 @@ export default function PublicHomeClient({
           </div>
         </header>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex overflow-x-auto gap-2 pb-1">
           {[
             { key: 'all', label: 'Semua Turnamen' },
             { key: 'registration', label: 'Pendaftaran Dibuka' },
@@ -79,7 +93,7 @@ export default function PublicHomeClient({
               key={item.key}
               type="button"
               onClick={() => setFilter(item.key as typeof filter)}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
                 filter === item.key
                   ? 'bg-indigo-600 text-white'
                   : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'

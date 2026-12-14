@@ -466,11 +466,11 @@ export default function SelfRegistrationPortal({
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2 mb-6">
+        <div className="flex overflow-x-auto gap-2 mb-6 pb-1">
           <button
             type="button"
             onClick={() => setActiveTab('open')}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-4 py-2 text-xs md:text-sm font-semibold transition ${
               activeTab === 'open'
                 ? 'bg-indigo-600 text-white'
                 : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
@@ -481,18 +481,18 @@ export default function SelfRegistrationPortal({
           <button
             type="button"
             onClick={() => setActiveTab('my_regs')}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-4 py-2 text-xs md:text-sm font-semibold transition ${
               activeTab === 'my_regs'
                 ? 'bg-indigo-600 text-white'
                 : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
             }`}
           >
-            Status Pendaftaran Saya ({myRegistrations.length})
+            Status Pendaftaran ({myRegistrations.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('schedule')}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-4 py-2 text-xs md:text-sm font-semibold transition ${
               activeTab === 'schedule'
                 ? 'bg-indigo-600 text-white'
                 : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
@@ -503,13 +503,13 @@ export default function SelfRegistrationPortal({
           <button
             type="button"
             onClick={() => setActiveTab('athletes')}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-4 py-2 text-xs md:text-sm font-semibold transition ${
               activeTab === 'athletes'
                 ? 'bg-indigo-600 text-white'
                 : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
             }`}
           >
-            {role === 'club_admin' ? `Atlet Klub Saya (${myAthletes.length})` : 'Profil Atlet Saya'}
+            {role === 'club_admin' ? `Atlet Klub (${myAthletes.length})` : 'Profil Atlet'}
           </button>
         </div>
 

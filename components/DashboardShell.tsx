@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import ThemeToggle from '@/components/ThemeToggle'
@@ -95,10 +95,32 @@ function DashboardShellInner({
   children: React.ReactNode
 }) {
   const [moreOpen, setMoreOpen] = useState(false)
+  const [profileName, setProfileName] = useState('')
+  const [avatarUrl, setAvatarUrl] = useState('')
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const router = useRouter()
   const supabase = createClient()
+
+  useEffect(() => {
+    let active = true
+    void supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!active || !user) return
+      const { data } = await supabase
+        .from('profiles')
+        .select('full_name, avatar_url')
+        .eq('id', user.id)
+        .maybeSingle()
+      if (!active || !data) return
+      setProfileName(data.full_name)
+      setAvatarUrl(data.avatar_url ?? '')
+    })
+    return () => {
+      active = false
+    }
+  }, [supabase])
+
+  const avatarInitial = (profileName || email || '?').trim().charAt(0).toUpperCase()
 
   const isActive = (href: string) => {
     const [targetPath, targetQuery] = href.split('?')
@@ -130,9 +152,33 @@ function DashboardShellInner({
         <div className="space-y-6">
           <div>
             <h2 className="text-lg font-bold tracking-tight text-white">SMASH Tournament</h2>
-            <span className="mt-1 inline-block rounded-full bg-indigo-500/15 border border-indigo-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-300">
-              {roleLabel}
-            </span>
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard/profile')}
+              className="mt-3 w-full flex items-center gap-3 rounded-xl bg-white/10 hover:bg-white/15 p-2.5 transition text-left"
+              title="Buka Profil Akun"
+            >
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatarUrl}
+                  alt={profileName || 'Profil'}
+                  className="w-9 h-9 rounded-full object-cover border border-white/30 shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-indigo-500/40 border border-white/30 flex items-center justify-center text-xs font-bold text-white shrink-0">
+                  {avatarInitial}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white truncate">
+                  {profileName || email}
+                </p>
+                <span className="inline-block text-[10px] font-semibold text-indigo-200">
+                  {roleLabel} • Edit Profil
+                </span>
+              </div>
+            </button>
           </div>
 
           <nav className="space-y-1.5">
@@ -176,12 +222,31 @@ function DashboardShellInner({
 
       {/* Top Bar Mobile */}
       <header className="md:hidden sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
-        <span className="text-sm font-bold text-white">SMASH Tournament</span>
-        <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <span className="text-sm font-bold text-white block truncate">SMASH Tournament</span>
+          <span className="text-[10px] text-indigo-300 font-semibold">{roleLabel}</span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
           <ThemeToggle compact />
-          <span className="rounded-full bg-indigo-500/15 border border-indigo-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-300">
-            {roleLabel}
-          </span>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard/profile')}
+            title="Profil Akun"
+            className="rounded-full focus:outline-none"
+          >
+            {avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={avatarUrl}
+                alt={profileName || 'Profil'}
+                className="w-8 h-8 rounded-full object-cover border border-indigo-400/50"
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-full bg-indigo-600 border border-indigo-400/50 flex items-center justify-center text-xs font-bold text-white">
+                {avatarInitial}
+              </div>
+            )}
+          </button>
         </div>
       </header>
 
@@ -265,6 +330,14 @@ function DashboardShellInner({
                 )
               })}
             </div>
+
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard/profile')}
+              className="w-full rounded-xl bg-indigo-600/20 border border-indigo-500/30 py-3 text-sm font-semibold text-indigo-300"
+            >
+              Profil Akun & Ubah Password
+            </button>
 
             <button
               type="button"

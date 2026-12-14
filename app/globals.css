@@ -46,7 +46,8 @@ html:not(.dark) .bg-slate-800\/70 {
 
 /* Sidebar & Top/Bottom Nav di Mode Terang: Biru Tua Elegan */
 html:not(.dark) aside,
-html:not(.dark) nav.fixed {
+html:not(.dark) nav.fixed,
+html:not(.dark) header.md\:hidden {
   background-color: #1e3a8a !important;
   border-color: #1e40af !important;
   color: #ffffff !important;
@@ -54,8 +55,21 @@ html:not(.dark) nav.fixed {
 
 html:not(.dark) aside .text-slate-300,
 html:not(.dark) aside .text-slate-400,
-html:not(.dark) nav.fixed .text-slate-400 {
+html:not(.dark) nav.fixed .text-slate-400,
+html:not(.dark) header.md\:hidden .text-indigo-300 {
   color: #dbeafe !important;
+}
+
+html:not(.dark) nav.fixed .text-indigo-400,
+html:not(.dark) nav.fixed .text-indigo-400 * {
+  color: #fde047 !important;
+}
+
+html:not(.dark) aside .bg-slate-800\/80,
+html:not(.dark) header.md\:hidden .bg-slate-800\/80 {
+  background-color: rgba(255, 255, 255, 0.15) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
 }
 
 html:not(.dark) .border-slate-700,
@@ -70,6 +84,7 @@ html:not(.dark) .text-white {
 }
 
 html:not(.dark) aside .text-white,
+html:not(.dark) header.md\:hidden .text-white,
 html:not(.dark) nav.fixed .text-white,
 html:not(.dark) .bg-indigo-600,
 html:not(.dark) .bg-indigo-600 *,

@@ -97,6 +97,8 @@ function DashboardShellInner({
   const [moreOpen, setMoreOpen] = useState(false)
   const [profileName, setProfileName] = useState('')
   const [avatarUrl, setAvatarUrl] = useState('')
+  const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
+  const [logoUrl, setLogoUrl] = useState('')
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -104,8 +106,16 @@ function DashboardShellInner({
 
   useEffect(() => {
     let active = true
-    void supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!active || !user) return
+    void Promise.all([
+      supabase.auth.getUser(),
+      supabase.from('app_settings').select('app_title, logo_url').eq('id', 1).maybeSingle(),
+    ]).then(async ([{ data: { user } }, settingsRes]) => {
+      if (!active) return
+      if (settingsRes.data) {
+        setAppTitle(settingsRes.data.app_title)
+        setLogoUrl(settingsRes.data.logo_url ?? '')
+      }
+      if (!user) return
       const { data } = await supabase
         .from('profiles')
         .select('full_name, avatar_url')
@@ -151,7 +161,19 @@ function DashboardShellInner({
       <aside className="hidden md:flex md:w-64 md:shrink-0 md:flex-col md:justify-between bg-slate-950/80 border-r border-slate-800 sticky top-0 h-screen p-5">
         <div className="space-y-6">
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-white">SMASH Tournament</h2>
+            <div className="flex items-center gap-2.5">
+              {logoUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={logoUrl}
+                  alt="Logo"
+                  className="w-8 h-8 rounded-lg object-cover bg-white shrink-0"
+                />
+              )}
+              <h2 className="text-sm font-bold tracking-tight text-white leading-snug">
+                {appTitle}
+              </h2>
+            </div>
             <button
               type="button"
               onClick={() => navigate('/dashboard/profile')}
@@ -203,28 +225,35 @@ function DashboardShellInner({
           </nav>
         </div>
 
-        <div className="border-t border-slate-800 pt-4 space-y-3">
-          <p className="text-xs text-slate-400 truncate" title={email}>
-            {email}
-          </p>
-          <div className="flex gap-2">
-            <ThemeToggle />
+        <div className="border-t border-slate-800 pt-4">
+          <div className="flex items-center gap-2">
+            <ThemeToggle compact />
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="flex-1 rounded-lg bg-red-600/20 border border-red-500/30 px-3 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-600/30 transition"
+            >
+              Logout
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleLogout()}
-            className="w-full rounded-lg bg-red-600/15 border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-600/25 transition"
-          >
-            Logout
-          </button>
         </div>
       </aside>
 
       {/* Top Bar Mobile */}
       <header className="md:hidden sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <span className="text-sm font-bold text-white block truncate">SMASH Tournament</span>
-          <span className="text-[10px] text-indigo-300 font-semibold">{roleLabel}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          {logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoUrl}
+              alt="Logo"
+              className="w-7 h-7 rounded-md object-cover bg-white shrink-0"
+            />
+          )}
+          <div className="min-w-0">
+            <span className="text-xs font-bold text-white block truncate">{appTitle}</span>
+            <span className="text-[10px] text-indigo-300 font-semibold">{roleLabel}</span>
+          </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <ThemeToggle compact />

@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SMASH Tournament",
+  title: "BADMINTON PLANNER - PBSI POHUWATO",
   description: "Sistem manajemen turnamen badminton",
 };
 

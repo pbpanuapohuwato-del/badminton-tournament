@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      app_settings: {
+        Row: {
+          app_title: string
+          id: number
+          logo_url: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_title?: string
+          id?: number
+          logo_url?: string | null
+          updated_at?: string
+        }
+        Update: {
+          app_title?: string
+          id?: number
+          logo_url?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       athletes: {
         Row: {
           birth_date: string

@@ -445,21 +445,13 @@ export default function SelfRegistrationPortal({
   return (
     <div className="min-h-screen bg-slate-900 text-white p-8">
       <div className="max-w-6xl mx-auto">
-        <div className="flex flex-wrap justify-between items-center gap-4 mb-8 bg-slate-800 p-6 rounded-xl border border-slate-700">
-          <div>
-            <h1 className="text-2xl font-bold">
-              {role === 'club_admin' ? 'Dashboard Admin Klub' : 'Dashboard Atlet'}
-            </h1>
-            <p className="text-slate-400 text-sm mt-1">
-              Login sebagai: {email}
-            </p>
-          </div>
-          <button
-            onClick={handleLogout}
-            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 transition"
-          >
-            Logout
-          </button>
+        <div className="mb-8 bg-slate-800 p-6 rounded-xl border border-slate-700">
+          <h1 className="text-2xl font-bold">
+            {role === 'club_admin' ? 'Dashboard Admin Klub' : 'Dashboard Atlet'}
+          </h1>
+          <p className="text-slate-400 text-sm mt-1">
+            Login sebagai: {email}
+          </p>
         </div>
 
         {errorMsg && (

@@ -40,6 +40,12 @@ const SUPER_ADMIN_NAV: NavItem[] = [
     shortLabel: 'Pengguna',
     icon: 'shield',
   },
+  {
+    href: '/dashboard/super-admin/settings',
+    label: 'Pengaturan Aplikasi',
+    shortLabel: 'Aplikasi',
+    icon: 'grid',
+  },
 ]
 
 export default async function SuperAdminLayout({

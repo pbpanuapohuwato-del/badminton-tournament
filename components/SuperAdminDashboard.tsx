@@ -1,7 +1,6 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/utils/supabase/client'
 
 const NAV_ITEMS = [
   {
@@ -29,32 +28,22 @@ const NAV_ITEMS = [
     title: 'Kelola Pengguna & Role',
     description: 'Tetapkan akun sebagai Admin Klub, Admin Turnamen, atau Super Admin.',
   },
+  {
+    href: '/dashboard/super-admin/settings',
+    title: 'Pengaturan Aplikasi',
+    description: 'Ubah judul aplikasi dan unggah logo resmi (PBSI).',
+  },
 ]
 
 export default function SuperAdminDashboard({ email }: { email: string }) {
   const router = useRouter()
-  const supabase = createClient()
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut()
-    router.push('/login')
-    router.refresh()
-  }
 
   return (
     <div className="min-h-screen bg-slate-900 text-white p-8">
       <div className="max-w-6xl mx-auto">
-        <div className="flex justify-between items-center mb-8 bg-slate-800 p-6 rounded-xl border border-slate-700">
-          <div>
-            <h1 className="text-2xl font-bold">Dashboard Super Admin</h1>
-            <p className="text-slate-400 text-sm mt-1">Login sebagai: {email}</p>
-          </div>
-          <button
-            onClick={handleLogout}
-            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 transition"
-          >
-            Logout
-          </button>
+        <div className="mb-8 bg-slate-800 p-6 rounded-xl border border-slate-700">
+          <h1 className="text-2xl font-bold">Dashboard Super Admin</h1>
+          <p className="text-slate-400 text-sm mt-1">Login sebagai: {email}</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

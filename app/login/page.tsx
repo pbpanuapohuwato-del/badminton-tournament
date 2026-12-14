@@ -28,9 +28,14 @@ export default function LoginPage() {
       .eq('id', 1)
       .maybeSingle()
       .then(({ data }) => {
-        if (!active || !data) return
-        setAppTitle(data.app_title)
-        setLogoUrl(data.logo_url ?? '')
+        if (!active) return
+        if (data) {
+          setAppTitle(data.app_title)
+          setLogoUrl(data.logo_url ?? '')
+        }
+        if (typeof window !== 'undefined' && window.location.search.includes('reason=idle')) {
+          setErrorMsg('Sesi Anda berakhir otomatis karena tidak ada aktivitas selama 30 menit.')
+        }
       })
     return () => {
       active = false

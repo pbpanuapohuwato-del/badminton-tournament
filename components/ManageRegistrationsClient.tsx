@@ -10,6 +10,7 @@ import {
   TOURNAMENT_FORMAT_LABEL,
   registrationDisplayName,
 } from '@/utils/tournamentHelpers'
+import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 
 type AdminTab = 'verified' | 'queue'
 type QueueFilter = 'pending' | 'rejected'
@@ -103,6 +104,7 @@ export default function ManageRegistrationsClient({
   // Modal Tolak Pendaftaran Mandiri
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null)
   const [rejectionReason, setRejectionReason] = useState('')
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null)
 
   const router = useRouter()
   const supabase = createClient()
@@ -410,14 +412,21 @@ export default function ManageRegistrationsClient({
     }
   }
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Hapus pendaftaran peserta ini?')) return
-    const { error } = await supabase.from('registrations').delete().eq('id', id)
-    if (error) {
-      setErrorMsg(`Gagal menghapus: ${error.message}`)
-    } else {
-      refresh()
-    }
+  const handleDelete = (id: string) => {
+    setConfirmDialog({
+      title: 'Hapus Pendaftaran?',
+      message: 'Data pendaftaran peserta ini akan dihapus dari turnamen.',
+      confirmLabel: 'Ya, Hapus',
+      variant: 'danger',
+      onConfirm: async () => {
+        const { error } = await supabase.from('registrations').delete().eq('id', id)
+        if (error) {
+          setErrorMsg(`Gagal menghapus: ${error.message}`)
+        } else {
+          refresh()
+        }
+      },
+    })
   }
 
   const visibleRegistrations = registrations.filter((r) => {
@@ -956,6 +965,7 @@ export default function ManageRegistrationsClient({
             </div>
           </div>
         )}
+        <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
       </div>
     </div>
   )

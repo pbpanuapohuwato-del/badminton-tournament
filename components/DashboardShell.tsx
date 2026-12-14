@@ -130,6 +130,31 @@ function DashboardShellInner({
     }
   }, [supabase])
 
+  // Auto-logout otomatis setelah 30 menit tanpa aktivitas
+  useEffect(() => {
+    const IDLE_TIMEOUT_MS = 30 * 60 * 1000
+    let timer: ReturnType<typeof setTimeout>
+
+    const resetTimer = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        void supabase.auth.signOut().then(() => {
+          router.push('/login?reason=idle')
+          router.refresh()
+        })
+      }, IDLE_TIMEOUT_MS)
+    }
+
+    const events: (keyof WindowEventMap)[] = ['mousedown', 'keydown', 'touchstart', 'scroll']
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }))
+    resetTimer()
+
+    return () => {
+      clearTimeout(timer)
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer))
+    }
+  }, [supabase, router])
+
   const avatarInitial = (profileName || email || '?').trim().charAt(0).toUpperCase()
 
   const isActive = (href: string) => {

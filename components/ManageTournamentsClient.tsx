@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { Tables, TournamentStatus } from '@/utils/database.types'
+import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 
 const STATUS_STYLE: Record<TournamentStatus, string> = {
   draft: 'bg-slate-700 text-slate-300',
@@ -69,6 +70,7 @@ export default function ManageTournamentsClient({
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [showModal, setShowModal] = useState(false)
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
 
   const [name, setName] = useState('')
@@ -249,18 +251,22 @@ export default function ManageTournamentsClient({
     refresh()
   }
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Menghapus turnamen juga menghapus semua kategori dan pesertanya. Lanjutkan?')) {
-      return
-    }
-
-    const { error } = await supabase.from('tournaments').delete().eq('id', id)
-
-    if (error) {
-      setErrorMsg(`Gagal menghapus: ${error.message}`)
-    } else {
-      refresh()
-    }
+  const handleDelete = (id: string) => {
+    setConfirmDialog({
+      title: 'Hapus Turnamen?',
+      message:
+        'Menghapus turnamen juga akan menghapus seluruh kategori dan data peserta di dalamnya.',
+      confirmLabel: 'Ya, Hapus',
+      variant: 'danger',
+      onConfirm: async () => {
+        const { error } = await supabase.from('tournaments').delete().eq('id', id)
+        if (error) {
+          setErrorMsg(`Gagal menghapus: ${error.message}`)
+        } else {
+          refresh()
+        }
+      },
+    })
   }
 
   return (
@@ -531,6 +537,7 @@ export default function ManageTournamentsClient({
             </div>
           </div>
         )}
+        <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
       </div>
     </div>
   )

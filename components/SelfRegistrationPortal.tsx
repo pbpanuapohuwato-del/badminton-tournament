@@ -13,6 +13,7 @@ import {
 } from '@/utils/tournamentHelpers'
 import { resizeAndCropSquareImage } from '@/utils/imageUpload'
 import BracketAndScheduleView from '@/components/BracketAndScheduleView'
+import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 
 type PortalTab = 'open' | 'my_regs' | 'athletes' | 'schedule'
 
@@ -111,6 +112,7 @@ export default function SelfRegistrationPortal({
   const [athleteSearch, setAthleteSearch] = useState('')
   const [athleteGenderFilter, setAthleteGenderFilter] = useState<'all' | Gender>('all')
   const [detailAthlete, setDetailAthlete] = useState<Tables<'athletes'> | null>(null)
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null)
 
   // Modal Daftar Kategori
   const [registerCategory, setRegisterCategory] = useState<Tables<'categories'> | null>(null)
@@ -308,16 +310,21 @@ export default function SelfRegistrationPortal({
     refresh()
   }
 
-  const handleDeleteAthlete = async (id: string) => {
-    if (!confirm('Hapus data atlet ini? Pendaftaran yang memakai atlet ini juga akan terhapus.')) {
-      return
-    }
-    const { error } = await supabase.from('athletes').delete().eq('id', id)
-    if (error) {
-      setErrorMsg(`Gagal menghapus atlet: ${error.message}`)
-    } else {
-      refresh()
-    }
+  const handleDeleteAthlete = (id: string) => {
+    setConfirmDialog({
+      title: 'Hapus Data Atlet?',
+      message: 'Pendaftaran turnamen yang menggunakan atlet ini juga akan ikut terhapus.',
+      confirmLabel: 'Ya, Hapus',
+      variant: 'danger',
+      onConfirm: async () => {
+        const { error } = await supabase.from('athletes').delete().eq('id', id)
+        if (error) {
+          setErrorMsg(`Gagal menghapus atlet: ${error.message}`)
+        } else {
+          refresh()
+        }
+      },
+    })
   }
 
   const openRegisterModal = (category: Tables<'categories'>) => {
@@ -431,15 +438,22 @@ export default function SelfRegistrationPortal({
     }
   }
 
-  const handleCancelPending = async (regId: string) => {
-    if (!confirm('Batalkan pendaftaran yang sedang menunggu verifikasi ini?')) return
-    const { error } = await supabase.from('registrations').delete().eq('id', regId)
-    if (error) {
-      setErrorMsg(`Gagal membatalkan: ${error.message}`)
-    } else {
-      setSuccessMsg('Pendaftaran dibatalkan.')
-      refresh()
-    }
+  const handleCancelPending = (regId: string) => {
+    setConfirmDialog({
+      title: 'Batalkan Pendaftaran?',
+      message: 'Pendaftaran yang sedang menunggu verifikasi ini akan dibatalkan.',
+      confirmLabel: 'Ya, Batalkan',
+      variant: 'warning',
+      onConfirm: async () => {
+        const { error } = await supabase.from('registrations').delete().eq('id', regId)
+        if (error) {
+          setErrorMsg(`Gagal membatalkan: ${error.message}`)
+        } else {
+          setSuccessMsg('Pendaftaran dibatalkan.')
+          refresh()
+        }
+      },
+    })
   }
 
   return (
@@ -1301,6 +1315,7 @@ export default function SelfRegistrationPortal({
             </div>
           </div>
         )}
+        <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
       </div>
     </div>
   )

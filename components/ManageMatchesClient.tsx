@@ -20,6 +20,7 @@ import {
   registrationDisplayName,
 } from '@/utils/tournamentHelpers'
 import BracketAndScheduleView from '@/components/BracketAndScheduleView'
+import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 
 async function fetchMatchesBundle(
   supabase: ReturnType<typeof createClient>,
@@ -96,6 +97,7 @@ export default function ManageMatchesClient({
   const [busy, setBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null)
 
   // Modal Jadwal
   const [scheduleMatch, setScheduleMatch] = useState<Tables<'matches'> | null>(null)
@@ -217,25 +219,13 @@ export default function ManageMatchesClient({
     }
   }
 
-  const handleGenerate = async () => {
+  const executeGenerate = async () => {
     if (!selectedCategory) return
-    if (categoryParticipants.length < 2) {
-      setErrorMsg('Minimal dibutuhkan 2 Peserta Sah (Terverifikasi) untuk membuat bagan/jadwal.')
-      return
-    }
-    if (
-      categoryMatches.length > 0 &&
-      !confirm('Jadwal & bagan yang sudah ada untuk kategori ini akan dihapus dan dibuat ulang. Lanjutkan?')
-    ) {
-      return
-    }
-
     setBusy(true)
     setErrorMsg('')
     setSuccessMsg('')
 
     try {
-      // Bersihkan data lama kategori ini
       await supabase.from('matches').delete().eq('category_id', selectedCategory.id)
       await supabase.from('groups').delete().eq('category_id', selectedCategory.id)
 
@@ -269,7 +259,27 @@ export default function ManageMatchesClient({
     }
   }
 
-  const handleAdvanceGroupsToKnockout = async () => {
+  const handleGenerate = () => {
+    if (!selectedCategory) return
+    if (categoryParticipants.length < 2) {
+      setErrorMsg('Minimal dibutuhkan 2 Peserta Sah (Terverifikasi) untuk membuat bagan/jadwal.')
+      return
+    }
+    if (categoryMatches.length > 0) {
+      setConfirmDialog({
+        title: 'Reset & Generate Ulang?',
+        message:
+          'Jadwal & bagan yang sudah ada untuk kategori ini akan dihapus dan dibuat ulang.',
+        confirmLabel: 'Ya, Buat Ulang',
+        variant: 'warning',
+        onConfirm: executeGenerate,
+      })
+      return
+    }
+    void executeGenerate()
+  }
+
+  const executeAdvanceGroupsToKnockout = async () => {
     if (!selectedCategory) return
     setBusy(true)
     setErrorMsg('')
@@ -277,15 +287,6 @@ export default function ManageMatchesClient({
 
     try {
       const groupMatches = categoryMatches.filter((m) => m.stage === 'group')
-      const unfinished = groupMatches.filter((m) => m.status !== 'finished').length
-      if (
-        unfinished > 0 &&
-        !confirm(`Masih ada ${unfinished} laga grup yang belum selesai. Tetap lanjut buat bagan gugur?`)
-      ) {
-        setBusy(false)
-        return
-      }
-
       const orderedGroups = categoryGroups.map((g) => {
         const memberIds = categoryGroupMembers
           .filter((gm) => gm.group_id === g.id)
@@ -316,6 +317,23 @@ export default function ManageMatchesClient({
     } finally {
       setBusy(false)
     }
+  }
+
+  const handleAdvanceGroupsToKnockout = () => {
+    if (!selectedCategory) return
+    const groupMatches = categoryMatches.filter((m) => m.stage === 'group')
+    const unfinished = groupMatches.filter((m) => m.status !== 'finished').length
+    if (unfinished > 0) {
+      setConfirmDialog({
+        title: 'Lanjutkan ke Bagan Gugur?',
+        message: `Masih ada ${unfinished} laga grup yang belum selesai. Tetap lanjut buat bagan gugur sekarang?`,
+        confirmLabel: 'Ya, Lanjutkan',
+        variant: 'warning',
+        onConfirm: executeAdvanceGroupsToKnockout,
+      })
+      return
+    }
+    void executeAdvanceGroupsToKnockout()
   }
 
   const openScheduleModal = (m: Tables<'matches'>) => {
@@ -1042,6 +1060,7 @@ export default function ManageMatchesClient({
             </div>
           </div>
         )}
+        <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
       </div>
     </div>
   )

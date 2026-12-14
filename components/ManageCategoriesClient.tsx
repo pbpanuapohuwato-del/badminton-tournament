@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { CategoryType, Tables, TournamentFormat } from '@/utils/database.types'
+import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 
 type SubMatchType = 'single' | 'double'
 
@@ -72,6 +73,7 @@ export default function ManageCategoriesClient({
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [showModal, setShowModal] = useState(false)
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
 
   const [tournamentId, setTournamentId] = useState('')
@@ -212,22 +214,22 @@ export default function ManageCategoriesClient({
     refresh()
   }
 
-  const handleDelete = async (id: string) => {
-    if (
-      !confirm(
-        'Menghapus kategori juga menghapus seluruh pendaftaran dan pertandingan di dalamnya. Lanjutkan?'
-      )
-    ) {
-      return
-    }
-
-    const { error } = await supabase.from('categories').delete().eq('id', id)
-
-    if (error) {
-      setErrorMsg(`Gagal menghapus: ${error.message}`)
-    } else {
-      refresh()
-    }
+  const handleDelete = (id: string) => {
+    setConfirmDialog({
+      title: 'Hapus Kategori?',
+      message:
+        'Menghapus kategori juga akan menghapus seluruh pendaftaran dan pertandingan di dalamnya.',
+      confirmLabel: 'Ya, Hapus',
+      variant: 'danger',
+      onConfirm: async () => {
+        const { error } = await supabase.from('categories').delete().eq('id', id)
+        if (error) {
+          setErrorMsg(`Gagal menghapus: ${error.message}`)
+        } else {
+          refresh()
+        }
+      },
+    })
   }
 
   const visibleCategories =
@@ -537,6 +539,7 @@ export default function ManageCategoriesClient({
             </div>
           </div>
         )}
+        <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
       </div>
     </div>
   )

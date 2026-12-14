@@ -1,36 +1,95 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SMASH Tournament
 
-## Getting Started
+Aplikasi manajemen turnamen badminton. Stack: Next.js 16 (App Router), React 19,
+TypeScript, Tailwind CSS 4, Supabase (Auth + Postgres + RLS).
 
-First, run the development server:
+## Menjalankan
 
 ```bash
+npm install
+cp .env.example .env.local   # isi URL dan anon key Supabase
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Setup database
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Project ini sudah terhubung ke Supabase lewat Supabase CLI.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+supabase login
+supabase link --project-ref <ref>
+supabase db push       # terapkan migration yang belum dijalankan
+```
 
-## Learn More
+Skema yang sudah ada di database didokumentasikan sebagai baseline di
+`supabase/migrations/20260929000000_rls_baseline.sql`. **Migration tersebut
+belum pernah dijalankan** — RLS di database masih nonaktif sampai Anda
+menjalankan `supabase db push`.
 
-To learn more about Next.js, take a look at the following resources:
+Setelah itu, jadikan akun pertama Anda super admin (RLS prohibits aplikasi
+mengubah role sendiri):
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```sql
+update public.profiles set role = 'super_admin' where id = '<user-id>';
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Setelah mengubah skema di Dashboard, regenerate tipe:
 
-## Deploy on Vercel
+```bash
+supabase gen types typescript --linked > utils/database.types.ts
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Perintah itu di Windows menulis UTF-16. Konversi dulu kalau ESLint mengeluh
+"File appears to be binary":
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```powershell
+$c = [System.IO.File]::ReadAllText('utils/database.types.ts', [System.Text.Encoding]::Unicode)
+[System.IO.File]::WriteAllText('utils/database.types.ts', $c, (New-Object System.Text.UTF8Encoding($false)))
+```
+
+## Struktur auth
+
+| File | Peran |
+| --- | --- |
+| `proxy.ts` | Refresh session Supabase + blokir `/dashboard` untuk anonim. Otorisasi role **tidak** diputuskan di sini. |
+| `utils/auth.ts` | `getSession()` dan `requireRole()`. Pemetaan role ke route didefinisikan di satu tempat. |
+| `app/dashboard/*/page.tsx` | Setiap dashboard memanggil `requireRole()` di server, sehingga proteksi berlaku untuk semua sub-route di bawahnya. |
+| Row Level Security | **Lapisan keamanan yang sesungguhnya.** Kode frontend bukan pengaman: kueri langsung ke Supabase dari browser tunduk pada policy yang sama. |
+
+Dua aturan yang tidak boleh dilanggar saat menambah kode:
+
+1. Role yang tidak ditemukan **tidak pernah** dinaikkan ke `super_admin`. Default
+   selalu `athlete` (lihat `utils/auth.ts`).
+2. Penulisan data dari browser harus tetap terlingkupi policy RLS. Kalau
+   sebuah policy terasa merepotkan, perbaiki policy-nya — jangan membuka
+   jalan bypass di sisi klien.
+
+## Perintah
+
+```bash
+npm run dev         # server pengembangan (Turbopack)
+npm run build       # build produksi
+npm run lint        # ESLint
+npm run typecheck   # tsc --noEmit
+```
+
+## Struktur
+
+```
+app/                  route App Router
+  login/              entry point
+  dashboard/          satu folder per role, dilindungi requireRole()
+components/           komponen React lintas route
+utils/
+  auth.ts             session + penjaga role (server)
+  database.types.ts   tipe Postgres hasil generate, jangan diedit manual
+  supabase/           client.ts (browser), server.ts (server), client untuk SSR
+supabase/migrations/  skema + RLS
+proxy.ts              refresh session sebelum render
+```
+
+## Langkah Berikutnya
+
+Tabel `matches` sudah ada di skema tetapi belum ada UI-nya. Yang belum
+dibangun: generate bracket, penjadwalan court, input skor langsung, dan
+halaman penonton publik.

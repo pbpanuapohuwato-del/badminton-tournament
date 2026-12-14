@@ -1,0 +1,962 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/utils/supabase/client'
+import type { Gender, PaymentStatus, Tables } from '@/utils/database.types'
+import {
+  CATEGORY_TYPE_LABEL,
+  PAYMENT_STATUS_LABEL,
+  TOURNAMENT_FORMAT_LABEL,
+  registrationDisplayName,
+} from '@/utils/tournamentHelpers'
+
+type AdminTab = 'verified' | 'queue'
+type QueueFilter = 'pending' | 'rejected'
+
+type QuickAthleteDraft = {
+  mode: 'existing' | 'new'
+  existingId: string
+  fullName: string
+  gender: Gender
+  birthDate: string
+  clubName: string
+  pbsiId: string
+}
+
+const emptyAthleteDraft = (): QuickAthleteDraft => ({
+  mode: 'existing',
+  existingId: '',
+  fullName: '',
+  gender: 'M',
+  birthDate: '2005-01-01',
+  clubName: '',
+  pbsiId: '',
+})
+
+async function fetchRegistrationBundle(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  isSuperAdmin: boolean
+) {
+  const [tourRaw, taRes, catRes, regRes, athRes, tmRes] = await Promise.all([
+    supabase.from('tournaments').select('*').order('start_date', { ascending: true }),
+    isSuperAdmin
+      ? Promise.resolve({ data: [] as Tables<'tournament_admins'>[], error: null })
+      : supabase.from('tournament_admins').select('*').eq('user_id', userId),
+    supabase.from('categories').select('*').order('name', { ascending: true }),
+    supabase.from('registrations').select('*').order('created_at', { ascending: false }),
+    supabase.from('athletes').select('*').order('full_name', { ascending: true }),
+    supabase.from('team_members').select('*'),
+  ])
+
+  const assignedIds = new Set((taRes.data ?? []).map((a) => a.tournament_id))
+  const filteredTours = (tourRaw.data ?? []).filter(
+    (t) => isSuperAdmin || t.created_by === userId || assignedIds.has(t.id)
+  )
+
+  return {
+    tourRes: { data: filteredTours, error: tourRaw.error ?? taRes.error },
+    catRes,
+    regRes,
+    athRes,
+    tmRes,
+  }
+}
+
+export default function ManageRegistrationsClient({
+  backHref,
+  userId,
+  isSuperAdmin,
+}: {
+  backHref: string
+  userId: string
+  isSuperAdmin: boolean
+}) {
+  const [tournaments, setTournaments] = useState<Tables<'tournaments'>[]>([])
+  const [categories, setCategories] = useState<Tables<'categories'>[]>([])
+  const [registrations, setRegistrations] = useState<Tables<'registrations'>[]>([])
+  const [athletes, setAthletes] = useState<Tables<'athletes'>[]>([])
+  const [teamMembers, setTeamMembers] = useState<Tables<'team_members'>[]>([])
+
+  const [activeTab, setActiveTab] = useState<AdminTab>('verified')
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>('pending')
+  const [filterCategoryId, setFilterCategoryId] = useState<string>('all')
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
+
+  // Modal Input Langsung Admin
+  const [showModal, setShowModal] = useState(false)
+  const [categoryId, setCategoryId] = useState('')
+  const [markPaid, setMarkPaid] = useState(true)
+  const [p1, setP1] = useState<QuickAthleteDraft>(emptyAthleteDraft)
+  const [p2, setP2] = useState<QuickAthleteDraft>(emptyAthleteDraft)
+  const [teamName, setTeamName] = useState('')
+  const [teamClub, setTeamClub] = useState('')
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([])
+  const [quickMemberName, setQuickMemberName] = useState('')
+  const [quickMemberGender, setQuickMemberGender] = useState<Gender>('M')
+  const [quickMemberBirthDate, setQuickMemberBirthDate] = useState('2005-01-01')
+
+  // Modal Tolak Pendaftaran Mandiri
+  const [rejectTargetId, setRejectTargetId] = useState<string | null>(null)
+  const [rejectionReason, setRejectionReason] = useState('')
+
+  const router = useRouter()
+  const supabase = createClient()
+
+  const applyBundle = useCallback(
+    (res: Awaited<ReturnType<typeof fetchRegistrationBundle>>) => {
+      const errors: string[] = []
+      if (res.tourRes.error) errors.push(res.tourRes.error.message)
+      if (res.catRes.error) errors.push(res.catRes.error.message)
+      if (res.regRes.error) errors.push(res.regRes.error.message)
+      if (res.athRes.error) errors.push(res.athRes.error.message)
+      if (res.tmRes.error) errors.push(res.tmRes.error.message)
+
+      if (errors.length > 0) {
+        setErrorMsg(`Gagal memuat data: ${errors.join(' | ')}`)
+      }
+
+      const tours = res.tourRes.data ?? []
+      const allowedTourIds = new Set(tours.map((t) => t.id))
+      const cats = (res.catRes.data ?? []).filter(
+        (c) => isSuperAdmin || allowedTourIds.has(c.tournament_id)
+      )
+      const allowedCatIds = new Set(cats.map((c) => c.id))
+      const regs = (res.regRes.data ?? []).filter((r) => allowedCatIds.has(r.category_id))
+
+      setTournaments(tours)
+      setCategories(cats)
+      setRegistrations(regs)
+      setAthletes(res.athRes.data ?? [])
+      setTeamMembers(res.tmRes.data ?? [])
+      setCategoryId((prev) => prev || (cats[0]?.id ?? ''))
+      setLoading(false)
+    },
+    [isSuperAdmin]
+  )
+
+  useEffect(() => {
+    let active = true
+    void fetchRegistrationBundle(supabase, userId, isSuperAdmin).then((res) => {
+      if (active) applyBundle(res)
+    })
+    return () => {
+      active = false
+    }
+  }, [supabase, userId, isSuperAdmin, applyBundle])
+
+  const refresh = () => {
+    void fetchRegistrationBundle(supabase, userId, isSuperAdmin).then(applyBundle)
+  }
+
+  const athletesById = useMemo(
+    () => new Map(athletes.map((a) => [a.id, a])),
+    [athletes]
+  )
+  const categoriesById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  )
+  const tournamentsById = useMemo(
+    () => new Map(tournaments.map((t) => [t.id, t])),
+    [tournaments]
+  )
+  const teamMembersByRegId = useMemo(() => {
+    const map = new Map<string, Tables<'team_members'>[]>()
+    for (const tm of teamMembers) {
+      const list = map.get(tm.registration_id) ?? []
+      list.push(tm)
+      map.set(tm.registration_id, list)
+    }
+    return map
+  }, [teamMembers])
+
+  const pendingQueueCount = useMemo(
+    () =>
+      registrations.filter((r) => r.source === 'self' && (r.status ?? 'pending') === 'pending')
+        .length,
+    [registrations]
+  )
+
+  const selectedModalCategory = categoriesById.get(categoryId)
+
+  const openDirectModal = () => {
+    setErrorMsg('')
+    setSuccessMsg('')
+    const firstId =
+      filterCategoryId !== 'all' ? filterCategoryId : (categories[0]?.id ?? '')
+    setCategoryId(firstId)
+    setMarkPaid(true)
+    const defaultAthleteId = athletes[0]?.id ?? ''
+    setP1({
+      ...emptyAthleteDraft(),
+      mode: athletes.length > 0 ? 'existing' : 'new',
+      existingId: defaultAthleteId,
+    })
+    setP2({
+      ...emptyAthleteDraft(),
+      mode: athletes.length > 1 ? 'existing' : 'new',
+      existingId: athletes[1]?.id ?? defaultAthleteId,
+    })
+    setTeamName('')
+    setTeamClub('')
+    setSelectedMemberIds([])
+    setQuickMemberName('')
+    setShowModal(true)
+  }
+
+  const resolveAthleteId = async (draft: QuickAthleteDraft): Promise<string> => {
+    if (draft.mode === 'existing') {
+      if (!draft.existingId) throw new Error('Pilih atlet terlebih dahulu.')
+      return draft.existingId
+    }
+    if (!draft.fullName.trim()) {
+      throw new Error('Nama lengkap atlet baru wajib diisi.')
+    }
+    const { data, error } = await supabase
+      .from('athletes')
+      .insert({
+        full_name: draft.fullName.trim(),
+        gender: draft.gender,
+        birth_date: draft.birthDate,
+        club_name: draft.clubName.trim() || null,
+        pbsi_id: draft.pbsiId.trim() || null,
+        created_by: userId,
+      })
+      .select('id')
+      .single()
+
+    if (error || !data) {
+      throw new Error(error?.message ?? 'Gagal menyimpan data atlet baru.')
+    }
+    return data.id
+  }
+
+  const handleQuickAddTeamAthlete = async () => {
+    if (!quickMemberName.trim()) return
+    setErrorMsg('')
+    const { data, error } = await supabase
+      .from('athletes')
+      .insert({
+        full_name: quickMemberName.trim(),
+        gender: quickMemberGender,
+        birth_date: quickMemberBirthDate,
+        club_name: teamClub.trim() || null,
+        created_by: userId,
+      })
+      .select('*')
+      .single()
+
+    if (error || !data) {
+      setErrorMsg(`Gagal menambah atlet ke daftar: ${error?.message ?? ''}`)
+      return
+    }
+
+    setAthletes((prev) => [...prev, data].sort((a, b) => a.full_name.localeCompare(b.full_name)))
+    setSelectedMemberIds((prev) => [...prev, data.id])
+    setQuickMemberName('')
+  }
+
+  const handleAdminDirectSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedModalCategory) return
+
+    setSubmitting(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+
+    try {
+      const paymentStatus: PaymentStatus = markPaid ? 'paid' : 'unpaid'
+
+      if (selectedModalCategory.type === 'team') {
+        if (!teamName.trim()) {
+          throw new Error('Nama regu wajib diisi.')
+        }
+        if (selectedMemberIds.length === 0) {
+          throw new Error('Pilih minimal 1 atlet anggota regu.')
+        }
+
+        const { data: regData, error: regError } = await supabase
+          .from('registrations')
+          .insert({
+            category_id: categoryId,
+            team_name: teamName.trim(),
+            club_name: teamClub.trim() || null,
+            source: 'admin',
+            status: 'verified',
+            payment_status: paymentStatus,
+            submitted_by: userId,
+            verified_by: userId,
+          })
+          .select('id')
+          .single()
+
+        if (regError || !regData) {
+          throw new Error(regError?.message ?? 'Gagal mendaftarkan regu.')
+        }
+
+        const { error: tmError } = await supabase.from('team_members').insert(
+          selectedMemberIds.map((athleteId) => ({
+            registration_id: regData.id,
+            athlete_id: athleteId,
+          }))
+        )
+
+        if (tmError) {
+          throw new Error(`Regu tersimpan tetapi gagal menyimpan anggota: ${tmError.message}`)
+        }
+      } else {
+        const athlete1Id = await resolveAthleteId(p1)
+        const athlete2Id =
+          selectedModalCategory.type === 'double' ? await resolveAthleteId(p2) : null
+
+        if (athlete2Id && athlete1Id === athlete2Id) {
+          throw new Error('Pemain 1 dan Pemain 2 untuk nomor ganda harus berbeda.')
+        }
+
+        const a1Club = athletesById.get(athlete1Id)?.club_name ?? p1.clubName.trim()
+
+        const { error } = await supabase.from('registrations').insert({
+          category_id: categoryId,
+          athlete_1_id: athlete1Id,
+          athlete_2_id: athlete2Id,
+          club_name: a1Club || null,
+          source: 'admin',
+          status: 'verified',
+          payment_status: paymentStatus,
+          submitted_by: userId,
+          verified_by: userId,
+        })
+
+        if (error) {
+          throw new Error(error.message)
+        }
+      }
+
+      setShowModal(false)
+      setSuccessMsg('Peserta berhasil didaftarkan langsung sebagai Peserta Sah.')
+      setActiveTab('verified')
+      refresh()
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mendaftarkan peserta.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleApprove = async (id: string) => {
+    setErrorMsg('')
+    setSuccessMsg('')
+    const { error } = await supabase
+      .from('registrations')
+      .update({
+        status: 'verified',
+        verified_by: userId,
+        verified_at: new Date().toISOString(),
+        rejection_reason: null,
+      })
+      .eq('id', id)
+
+    if (error) {
+      setErrorMsg(`Gagal memverifikasi: ${error.message}`)
+      return
+    }
+    setSuccessMsg('Pendaftaran mandiri disetujui dan dipindahkan ke Peserta Sah.')
+    refresh()
+  }
+
+  const handleRejectSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!rejectTargetId) return
+    setSubmitting(true)
+    setErrorMsg('')
+
+    const { error } = await supabase
+      .from('registrations')
+      .update({
+        status: 'rejected',
+        rejection_reason: rejectionReason.trim() || 'Ditolak oleh panitia.',
+      })
+      .eq('id', rejectTargetId)
+
+    setSubmitting(false)
+
+    if (error) {
+      setErrorMsg(`Gagal menolak pendaftaran: ${error.message}`)
+      return
+    }
+
+    setRejectTargetId(null)
+    setRejectionReason('')
+    setSuccessMsg('Pendaftaran mandiri ditandai ditolak.')
+    refresh()
+  }
+
+  const handleTogglePayment = async (reg: Tables<'registrations'>) => {
+    const nextPayment: PaymentStatus = reg.payment_status === 'paid' ? 'unpaid' : 'paid'
+    const { error } = await supabase
+      .from('registrations')
+      .update({ payment_status: nextPayment })
+      .eq('id', reg.id)
+
+    if (error) {
+      setErrorMsg(`Gagal mengubah status bayar: ${error.message}`)
+    } else {
+      refresh()
+    }
+  }
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Hapus pendaftaran peserta ini?')) return
+    const { error } = await supabase.from('registrations').delete().eq('id', id)
+    if (error) {
+      setErrorMsg(`Gagal menghapus: ${error.message}`)
+    } else {
+      refresh()
+    }
+  }
+
+  const visibleRegistrations = registrations.filter((r) => {
+    if (filterCategoryId !== 'all' && r.category_id !== filterCategoryId) return false
+    if (activeTab === 'verified') {
+      return (r.status ?? 'pending') === 'verified'
+    }
+    return r.source === 'self' && (r.status ?? 'pending') === queueFilter
+  })
+
+  const renderAthleteInputs = (
+    label: string,
+    draft: QuickAthleteDraft,
+    setDraft: React.Dispatch<React.SetStateAction<QuickAthleteDraft>>
+  ) => (
+    <div className="border-t border-slate-700 pt-3 space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-indigo-400">{label}</span>
+        <div className="flex rounded-md bg-slate-900 border border-slate-700 p-0.5 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setDraft((d) => ({ ...d, mode: 'existing' }))}
+            className={`px-2 py-1 rounded ${
+              draft.mode === 'existing' ? 'bg-indigo-600 text-white' : 'text-slate-400'
+            }`}
+          >
+            Pilih Atlet
+          </button>
+          <button
+            type="button"
+            onClick={() => setDraft((d) => ({ ...d, mode: 'new' }))}
+            className={`px-2 py-1 rounded ${
+              draft.mode === 'new' ? 'bg-indigo-600 text-white' : 'text-slate-400'
+            }`}
+          >
+            + Atlet Baru
+          </button>
+        </div>
+      </div>
+
+      {draft.mode === 'existing' ? (
+        <select
+          value={draft.existingId}
+          onChange={(e) => setDraft((d) => ({ ...d, existingId: e.target.value }))}
+          className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+        >
+          {athletes.length === 0 ? (
+            <option value="">Belum ada data atlet — pilih &quot;+ Atlet Baru&quot;</option>
+          ) : (
+            athletes.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.full_name} ({a.gender === 'M' ? 'Putra' : 'Putri'}
+                {a.club_name ? ` • ${a.club_name}` : ''})
+              </option>
+            ))
+          )}
+        </select>
+      ) : (
+        <div className="space-y-2.5 bg-slate-900/50 p-3 rounded-lg border border-slate-700/70">
+          <input
+            type="text"
+            value={draft.fullName}
+            onChange={(e) => setDraft((d) => ({ ...d, fullName: e.target.value }))}
+            placeholder="Nama Lengkap Atlet"
+            className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={draft.gender}
+              onChange={(e) => setDraft((d) => ({ ...d, gender: e.target.value as Gender }))}
+              className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="M">Putra (M)</option>
+              <option value="F">Putri (F)</option>
+            </select>
+            <input
+              type="date"
+              value={draft.birthDate}
+              onChange={(e) => setDraft((d) => ({ ...d, birthDate: e.target.value }))}
+              className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          <input
+            type="text"
+            value={draft.clubName}
+            onChange={(e) => setDraft((d) => ({ ...d, clubName: e.target.value }))}
+            placeholder="Asal Klub (Opsional, mis: PB Panua)"
+            className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+          />
+        </div>
+      )}
+    </div>
+  )
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-white p-8">
+      <div className="max-w-6xl mx-auto">
+        <div className="flex flex-wrap justify-between items-center gap-4 mb-8 bg-slate-800 p-6 rounded-xl border border-slate-700">
+          <div>
+            <button
+              onClick={() => router.push(backHref)}
+              className="text-xs text-indigo-400 hover:underline mb-1 inline-block"
+            >
+              ← Kembali ke Dashboard
+            </button>
+            <h1 className="text-2xl font-bold">Pendaftaran & Verifikasi Peserta</h1>
+            <p className="text-slate-400 text-sm">
+              Input admin langsung masuk ke Peserta Sah tanpa verifikasi. Pendaftar mandiri diverifikasi di tab Antrean.
+            </p>
+          </div>
+          <button
+            onClick={openDirectModal}
+            disabled={categories.length === 0}
+            className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 transition disabled:opacity-50"
+          >
+            + Input Peserta Langsung
+          </button>
+        </div>
+
+        {errorMsg && (
+          <div className="mb-6 rounded-lg bg-red-500/10 p-3 text-sm text-red-400 border border-red-500/20">
+            {errorMsg}
+          </div>
+        )}
+
+        {successMsg && (
+          <div className="mb-6 rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-400 border border-emerald-500/20">
+            {successMsg}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('verified')}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                activeTab === 'verified'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
+              }`}
+            >
+              Peserta Sah ({registrations.filter((r) => (r.status ?? 'pending') === 'verified').length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('queue')}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition flex items-center gap-2 ${
+                activeTab === 'queue'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
+              }`}
+            >
+              <span>Antrean Verifikasi Mandiri</span>
+              {pendingQueueCount > 0 && (
+                <span className="rounded-full bg-amber-500 text-slate-950 px-2 py-0.5 text-xs font-bold">
+                  {pendingQueueCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {activeTab === 'queue' && (
+              <select
+                value={queueFilter}
+                onChange={(e) => setQueueFilter(e.target.value as QueueFilter)}
+                className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="pending">Menunggu Verifikasi</option>
+                <option value="rejected">Riwayat Ditolak</option>
+              </select>
+            )}
+
+            <select
+              value={filterCategoryId}
+              onChange={(e) => setFilterCategoryId(e.target.value)}
+              className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="all">Semua Kategori</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} — {tournamentsById.get(c.tournament_id)?.title ?? '-'}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {categories.length === 0 && !loading ? (
+          <div className="text-center bg-slate-800 p-10 rounded-xl border border-slate-700 text-slate-400">
+            Buat kategori pertandingan terlebih dahulu sebelum mendaftarkan peserta.
+          </div>
+        ) : loading ? (
+          <p className="text-center text-slate-400 py-10">Memuat data pendaftaran...</p>
+        ) : visibleRegistrations.length === 0 ? (
+          <div className="text-center bg-slate-800 p-10 rounded-xl border border-slate-700 text-slate-400">
+            {activeTab === 'verified'
+              ? 'Belum ada peserta sah di filter ini.'
+              : queueFilter === 'pending'
+                ? 'Tidak ada pendaftaran mandiri yang menunggu verifikasi.'
+                : 'Tidak ada pendaftaran yang ditolak.'}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {visibleRegistrations.map((reg) => {
+              const cat = categoriesById.get(reg.category_id)
+              const tour = cat ? tournamentsById.get(cat.tournament_id) : undefined
+              const displayName = registrationDisplayName(reg, cat?.type, athletesById)
+              const a1 = reg.athlete_1_id ? athletesById.get(reg.athlete_1_id) : undefined
+              const a2 = reg.athlete_2_id ? athletesById.get(reg.athlete_2_id) : undefined
+              const members = teamMembersByRegId.get(reg.id) ?? []
+
+              return (
+                <div
+                  key={reg.id}
+                  className="bg-slate-800 p-6 rounded-xl border border-slate-700 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex justify-between items-start gap-2 mb-2">
+                      <h3 className="text-lg font-bold text-white">{displayName}</h3>
+                      <div className="flex gap-1.5 shrink-0">
+                        <span className="text-[11px] px-2.5 py-0.5 rounded-full font-medium bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+                          {cat ? CATEGORY_TYPE_LABEL[cat.type] : '-'}
+                        </span>
+                        <span
+                          className={`text-[11px] px-2.5 py-0.5 rounded-full font-medium border ${
+                            reg.source === 'admin'
+                              ? 'bg-sky-500/10 text-sky-300 border-sky-500/20'
+                              : 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                          }`}
+                        >
+                          {reg.source === 'admin' ? 'Input Admin' : 'Mandiri'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="text-indigo-300 text-xs font-semibold mb-3">
+                      📂 {cat?.name ?? '-'} ({tour?.title ?? '-'}) •{' '}
+                      {cat ? TOURNAMENT_FORMAT_LABEL[cat.format] : ''}
+                    </p>
+
+                    <div className="text-xs text-slate-300 space-y-1 mb-4 bg-slate-900/50 p-3 rounded-lg border border-slate-700/50">
+                      {cat?.type === 'team' ? (
+                        <>
+                          <p>
+                            🏢 <strong>Klub/Instansi:</strong> {reg.club_name || '-'}
+                          </p>
+                          <p>
+                            👥 <strong>Anggota Regu ({members.length}):</strong>{' '}
+                            {members.length === 0
+                              ? '-'
+                              : members
+                                  .map((m) => athletesById.get(m.athlete_id)?.full_name ?? '-')
+                                  .join(', ')}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p>
+                            🏸 <strong>Pemain 1:</strong> {a1?.full_name ?? '-'} (
+                            {a1?.club_name || reg.club_name || 'Umum'})
+                          </p>
+                          {cat?.type === 'double' && (
+                            <p>
+                              🏸 <strong>Pemain 2:</strong> {a2?.full_name ?? '-'} (
+                              {a2?.club_name || 'Umum'})
+                            </p>
+                          )}
+                        </>
+                      )}
+
+                      {reg.status === 'rejected' && reg.rejection_reason && (
+                        <p className="text-red-400 pt-1">
+                          ❌ <strong>Alasan Penolakan:</strong> {reg.rejection_reason}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap justify-between items-center gap-2 border-t border-slate-700 pt-4">
+                    <button
+                      type="button"
+                      onClick={() => void handleTogglePayment(reg)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold border transition ${
+                        reg.payment_status === 'paid'
+                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-700'
+                      }`}
+                    >
+                      💳 {PAYMENT_STATUS_LABEL[reg.payment_status ?? 'unpaid']}
+                    </button>
+
+                    <div className="flex gap-2">
+                      {activeTab === 'queue' && (reg.status ?? 'pending') === 'pending' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleApprove(reg.id)}
+                            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 transition"
+                          >
+                            Setujui
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRejectTargetId(reg.id)
+                              setRejectionReason('')
+                            }}
+                            className="rounded-lg bg-amber-600/20 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-600/30 transition border border-amber-500/30"
+                          >
+                            Tolak
+                          </button>
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(reg.id)}
+                        className="rounded-lg bg-red-600/10 px-3 py-1.5 text-xs font-semibold text-red-400 hover:bg-red-600/20 transition border border-red-500/20"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {showModal && (
+          <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+            <div className="bg-slate-800 rounded-xl max-w-lg w-full p-6 border border-slate-700 max-h-[90vh] overflow-y-auto">
+              <h2 className="text-xl font-bold mb-1">Input Peserta Langsung (Admin)</h2>
+              <p className="text-xs text-slate-400 mb-4">
+                Peserta yang diinput admin langsung berstatus Terverifikasi tanpa masuk antrean.
+              </p>
+
+              <form onSubmit={handleAdminDirectSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Pilih Kategori Tanding
+                  </label>
+                  <select
+                    value={categoryId}
+                    onChange={(e) => setCategoryId(e.target.value)}
+                    required
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({CATEGORY_TYPE_LABEL[c.type]}) —{' '}
+                        {tournamentsById.get(c.tournament_id)?.title ?? '-'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {selectedModalCategory?.type === 'team' ? (
+                  <div className="border-t border-slate-700 pt-3 space-y-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Nama Regu / Tim
+                      </label>
+                      <input
+                        type="text"
+                        value={teamName}
+                        onChange={(e) => setTeamName(e.target.value)}
+                        required
+                        placeholder="Contoh: PB Panua Tim A"
+                        className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Nama Klub / Instansi (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={teamClub}
+                        onChange={(e) => setTeamClub(e.target.value)}
+                        placeholder="Contoh: PB Panua"
+                        className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-2">
+                        Pilih Anggota Regu ({selectedMemberIds.length} dipilih)
+                      </label>
+                      <div className="max-h-36 overflow-y-auto space-y-1.5 bg-slate-900/60 p-2.5 rounded-lg border border-slate-700">
+                        {athletes.length === 0 ? (
+                          <p className="text-xs text-slate-500">
+                            Belum ada atlet. Tambahkan di bawah.
+                          </p>
+                        ) : (
+                          athletes.map((a) => {
+                            const checked = selectedMemberIds.includes(a.id)
+                            return (
+                              <label
+                                key={a.id}
+                                className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setSelectedMemberIds((prev) =>
+                                      checked ? prev.filter((id) => id !== a.id) : [...prev, a.id]
+                                    )
+                                  }
+                                  className="rounded border-slate-600"
+                                />
+                                <span>
+                                  {a.full_name} ({a.gender === 'M' ? 'Putra' : 'Putri'}
+                                  {a.club_name ? ` • ${a.club_name}` : ''})
+                                </span>
+                              </label>
+                            )
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-900/60 p-3 rounded-lg border border-slate-700 space-y-2">
+                      <p className="text-[11px] font-semibold text-indigo-300">
+                        Tambah Atlet Cepat ke Daftar
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={quickMemberName}
+                          onChange={(e) => setQuickMemberName(e.target.value)}
+                          placeholder="Nama atlet"
+                          className="rounded bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                        />
+                        <select
+                          value={quickMemberGender}
+                          onChange={(e) => setQuickMemberGender(e.target.value as Gender)}
+                          className="rounded bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs text-white"
+                        >
+                          <option value="M">Putra</option>
+                          <option value="F">Putri</option>
+                        </select>
+                        <input
+                          type="date"
+                          value={quickMemberBirthDate}
+                          onChange={(e) => setQuickMemberBirthDate(e.target.value)}
+                          className="rounded bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs text-white"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleQuickAddTeamAthlete()}
+                        className="rounded bg-slate-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-600 transition"
+                      >
+                        + Tambah & Centang ke Regu
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {renderAthleteInputs('Data Pemain 1', p1, setP1)}
+                    {selectedModalCategory?.type === 'double' &&
+                      renderAthleteInputs('Data Pemain 2 (Pasangan Ganda)', p2, setP2)}
+                  </>
+                )}
+
+                <label className="flex items-center gap-2 text-xs text-slate-300 pt-2">
+                  <input
+                    type="checkbox"
+                    checked={markPaid}
+                    onChange={(e) => setMarkPaid(e.target.checked)}
+                    className="rounded border-slate-600"
+                  />
+                  Tandai status pembayaran sudah <strong>Lunas</strong>
+                </label>
+
+                <div className="flex justify-end gap-3 pt-4 border-t border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setShowModal(false)}
+                    className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-600 transition"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 transition disabled:opacity-50"
+                  >
+                    {submitting ? 'Menyimpan...' : 'Simpan Peserta Sah'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {rejectTargetId && (
+          <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+            <div className="bg-slate-800 rounded-xl max-w-md w-full p-6 border border-slate-700">
+              <h2 className="text-lg font-bold mb-2">Tolak Pendaftaran Mandiri</h2>
+              <form onSubmit={handleRejectSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Alasan Penolakan
+                  </label>
+                  <textarea
+                    value={rejectionReason}
+                    onChange={(e) => setRejectionReason(e.target.value)}
+                    required
+                    rows={3}
+                    placeholder="Contoh: Usia melebihi batas kategori / data belum lengkap"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <div className="flex justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setRejectTargetId(null)}
+                    className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-600 transition"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 transition disabled:opacity-50"
+                  >
+                    {submitting ? 'Menolak...' : 'Tolak Pendaftaran'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

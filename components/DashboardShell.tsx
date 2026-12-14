@@ -1,0 +1,294 @@
+'use client'
+
+import { Suspense, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { createClient } from '@/utils/supabase/client'
+import ThemeToggle from '@/components/ThemeToggle'
+
+export type NavIcon =
+  | 'home'
+  | 'trophy'
+  | 'grid'
+  | 'users'
+  | 'swords'
+  | 'shield'
+  | 'clipboard'
+  | 'calendar'
+  | 'user'
+
+export type NavItem = {
+  href: string
+  label: string
+  shortLabel?: string
+  icon: NavIcon
+  primaryMobile?: boolean
+}
+
+function IconSvg({ name, className = 'w-5 h-5' }: { name: NavIcon; className?: string }) {
+  switch (name) {
+    case 'home':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
+        </svg>
+      )
+    case 'trophy':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M8 21h8m-4-4v4m-5-9a5 5 0 0010 0V4H7v8zm-3-6h3m10 0h3a2 2 0 012 2v1a3 3 0 01-3 3h-2M4 6a2 2 0 00-2 2v1a3 3 0 003 3h2" />
+        </svg>
+      )
+    case 'grid':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z" />
+        </svg>
+      )
+    case 'users':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-4-4h-1m-4 6H2v-2a4 4 0 014-4h7a4 4 0 014 4v2zm-5-10a4 4 0 110-8 4 4 0 010 8zm7 2a3 3 0 100-6 3 3 0 000 6z" />
+        </svg>
+      )
+    case 'swords':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M14.5 3.5L21 3l-.5 6.5L11 19l-4-4L14.5 3.5zM6 14l-3 3 4 4 3-3M3 3l5 5" />
+        </svg>
+      )
+    case 'shield':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l7 3v6c0 5-3.5 8.5-7 9.5C8.5 20.5 5 17 5 12V6l7-3z" />
+        </svg>
+      )
+    case 'clipboard':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 7h6m-6 4h4" />
+        </svg>
+      )
+    case 'calendar':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      )
+    case 'user':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+        </svg>
+      )
+  }
+}
+
+function DashboardShellInner({
+  roleLabel,
+  email,
+  items,
+  children,
+}: {
+  roleLabel: string
+  email: string
+  items: NavItem[]
+  children: React.ReactNode
+}) {
+  const [moreOpen, setMoreOpen] = useState(false)
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const supabase = createClient()
+
+  const isActive = (href: string) => {
+    const [targetPath, targetQuery] = href.split('?')
+    if (pathname !== targetPath) return false
+    if (!targetQuery) return true
+    const expectedTab = new URLSearchParams(targetQuery).get('tab')
+    const currentTab = searchParams.get('tab') ?? 'open'
+    return expectedTab === currentTab
+  }
+
+  const navigate = (href: string) => {
+    setMoreOpen(false)
+    router.push(href)
+  }
+
+  const handleLogout = async () => {
+    setMoreOpen(false)
+    await supabase.auth.signOut()
+    router.push('/login')
+    router.refresh()
+  }
+
+  const primaryMobileItems = items.filter((i) => i.primaryMobile).slice(0, 3)
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-white flex flex-col md:flex-row">
+      {/* Sidebar Desktop */}
+      <aside className="hidden md:flex md:w-64 md:shrink-0 md:flex-col md:justify-between bg-slate-950/80 border-r border-slate-800 sticky top-0 h-screen p-5">
+        <div className="space-y-6">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-white">SMASH Tournament</h2>
+            <span className="mt-1 inline-block rounded-full bg-indigo-500/15 border border-indigo-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-300">
+              {roleLabel}
+            </span>
+          </div>
+
+          <nav className="space-y-1.5">
+            {items.map((item) => {
+              const active = isActive(item.href)
+              return (
+                <button
+                  key={item.href}
+                  type="button"
+                  onClick={() => navigate(item.href)}
+                  className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition text-left ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  }`}
+                >
+                  <IconSvg name={item.icon} className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              )
+            })}
+          </nav>
+        </div>
+
+        <div className="border-t border-slate-800 pt-4 space-y-3">
+          <p className="text-xs text-slate-400 truncate" title={email}>
+            {email}
+          </p>
+          <div className="flex gap-2">
+            <ThemeToggle />
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="w-full rounded-lg bg-red-600/15 border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-600/25 transition"
+          >
+            Logout
+          </button>
+        </div>
+      </aside>
+
+      {/* Top Bar Mobile */}
+      <header className="md:hidden sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+        <span className="text-sm font-bold text-white">SMASH Tournament</span>
+        <div className="flex items-center gap-2">
+          <ThemeToggle compact />
+          <span className="rounded-full bg-indigo-500/15 border border-indigo-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-300">
+            {roleLabel}
+          </span>
+        </div>
+      </header>
+
+      {/* Konten Utama */}
+      <main className="flex-1 min-w-0 pb-24 md:pb-0">{children}</main>
+
+      {/* Bottom Navigation Mobile (3 Menu Utama + Lainnya) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-slate-800 grid grid-cols-4">
+        {primaryMobileItems.map((item) => {
+          const active = isActive(item.href)
+          return (
+            <button
+              key={item.href}
+              type="button"
+              onClick={() => navigate(item.href)}
+              className={`flex flex-col items-center justify-center py-2.5 px-1 text-[11px] font-medium transition ${
+                active ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <IconSvg name={item.icon} className="w-5 h-5 mb-1" />
+              <span className="truncate max-w-full">{item.shortLabel ?? item.label}</span>
+            </button>
+          )
+        })}
+
+        <button
+          type="button"
+          onClick={() => setMoreOpen(true)}
+          className={`flex flex-col items-center justify-center py-2.5 px-1 text-[11px] font-medium transition ${
+            moreOpen ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <svg className="w-5 h-5 mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <span>Lainnya</span>
+        </button>
+      </nav>
+
+      {/* Drawer Menu Lainnya (Mobile) */}
+      {moreOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 bg-black/70 flex items-end"
+          onClick={() => setMoreOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-2xl bg-slate-900 border-t border-slate-700 p-5 space-y-4 max-h-[80vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-white">Semua Menu</h3>
+                <p className="text-xs text-slate-400">{email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMoreOpen(false)}
+                className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-300"
+              >
+                Tutup
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2">
+              {items.map((item) => {
+                const active = isActive(item.href)
+                return (
+                  <button
+                    key={item.href}
+                    type="button"
+                    onClick={() => navigate(item.href)}
+                    className={`w-full flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-left transition ${
+                      active
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                    }`}
+                  >
+                    <IconSvg name={item.icon} className="w-5 h-5 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="w-full rounded-xl bg-red-600/20 border border-red-500/30 py-3 text-sm font-semibold text-red-300"
+            >
+              Logout
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function DashboardShell(props: {
+  roleLabel: string
+  email: string
+  items: NavItem[]
+  children: React.ReactNode
+}) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-slate-900 text-white">{props.children}</div>}>
+      <DashboardShellInner {...props} />
+    </Suspense>
+  )
+}

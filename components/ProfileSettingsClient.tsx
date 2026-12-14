@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { AppRole, Tables } from '@/utils/database.types'
+import { resizeAndCropSquareImage } from '@/utils/imageUpload'
 import ThemeToggle from '@/components/ThemeToggle'
 
 const ROLE_LABEL: Record<AppRole, string> = {
@@ -72,44 +73,41 @@ export default function ProfileSettingsClient({
   }, [supabase, userId, applyProfile])
 
   const handleAvatarUpload = async (file: File) => {
-    if (file.size > 2 * 1024 * 1024) {
-      setErrorMsg('Ukuran foto profil maksimal 2 MB.')
-      return
-    }
     setUploadingAvatar(true)
     setErrorMsg('')
     setSuccessMsg('')
 
-    const ext = file.name.split('.').pop() || 'jpg'
-    const path = `${userId}/avatar-${crypto.randomUUID()}.${ext}`
-    const { error: uploadErr } = await supabase.storage
-      .from('athlete-photos')
-      .upload(path, file, { upsert: true })
+    try {
+      const processed = await resizeAndCropSquareImage(file, 512, 0.85)
+      const path = `${userId}/avatar-${crypto.randomUUID()}.webp`
+      const { error: uploadErr } = await supabase.storage
+        .from('athlete-photos')
+        .upload(path, processed, { upsert: true, contentType: 'image/webp' })
 
-    if (uploadErr) {
+      if (uploadErr) {
+        throw new Error(`Gagal mengunggah foto profil: ${uploadErr.message}`)
+      }
+
+      const { data } = supabase.storage.from('athlete-photos').getPublicUrl(path)
+      const publicUrl = data.publicUrl
+
+      const { error: dbErr } = await supabase
+        .from('profiles')
+        .update({ avatar_url: publicUrl })
+        .eq('id', userId)
+
+      if (dbErr) {
+        throw new Error(`Gagal menyimpan foto profil: ${dbErr.message}`)
+      }
+
+      setAvatarUrl(publicUrl)
+      setSuccessMsg('Foto profil berhasil diperbarui.')
+      router.refresh()
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memproses foto profil.')
+    } finally {
       setUploadingAvatar(false)
-      setErrorMsg(`Gagal mengunggah foto profil: ${uploadErr.message}`)
-      return
     }
-
-    const { data } = supabase.storage.from('athlete-photos').getPublicUrl(path)
-    const publicUrl = data.publicUrl
-
-    const { error: dbErr } = await supabase
-      .from('profiles')
-      .update({ avatar_url: publicUrl })
-      .eq('id', userId)
-
-    setUploadingAvatar(false)
-
-    if (dbErr) {
-      setErrorMsg(`Gagal menyimpan foto profil: ${dbErr.message}`)
-      return
-    }
-
-    setAvatarUrl(publicUrl)
-    setSuccessMsg('Foto profil berhasil diperbarui.')
-    router.refresh()
   }
 
   const handleSaveProfile = async (e: React.FormEvent) => {

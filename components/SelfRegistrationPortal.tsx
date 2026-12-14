@@ -11,6 +11,7 @@ import {
   TOURNAMENT_FORMAT_LABEL,
   registrationDisplayName,
 } from '@/utils/tournamentHelpers'
+import { resizeAndCropSquareImage } from '@/utils/imageUpload'
 import BracketAndScheduleView from '@/components/BracketAndScheduleView'
 
 type PortalTab = 'open' | 'my_regs' | 'athletes' | 'schedule'
@@ -231,27 +232,27 @@ export default function SelfRegistrationPortal({
   }
 
   const handlePhotoUpload = async (file: File) => {
-    if (file.size > 2 * 1024 * 1024) {
-      setErrorMsg('Ukuran foto maksimal 2 MB.')
-      return
-    }
     setUploadingPhoto(true)
     setErrorMsg('')
-    const ext = file.name.split('.').pop() || 'jpg'
-    const path = `${userId}/${crypto.randomUUID()}.${ext}`
-    const { error: uploadErr } = await supabase.storage
-      .from('athlete-photos')
-      .upload(path, file, { upsert: true })
 
-    if (uploadErr) {
+    try {
+      const processed = await resizeAndCropSquareImage(file, 512, 0.85)
+      const path = `${userId}/${crypto.randomUUID()}.webp`
+      const { error: uploadErr } = await supabase.storage
+        .from('athlete-photos')
+        .upload(path, processed, { upsert: true, contentType: 'image/webp' })
+
+      if (uploadErr) {
+        throw new Error(`Gagal mengunggah foto: ${uploadErr.message}`)
+      }
+
+      const { data } = supabase.storage.from('athlete-photos').getPublicUrl(path)
+      setAthPhotoUrl(data.publicUrl)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memproses foto.')
+    } finally {
       setUploadingPhoto(false)
-      setErrorMsg(`Gagal mengunggah foto: ${uploadErr.message}`)
-      return
     }
-
-    const { data } = supabase.storage.from('athlete-photos').getPublicUrl(path)
-    setAthPhotoUrl(data.publicUrl)
-    setUploadingPhoto(false)
   }
 
   const handleSaveAthlete = async (e: React.FormEvent) => {
@@ -1061,7 +1062,9 @@ export default function SelfRegistrationPortal({
                 </div>
 
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1">Foto Atlet (Maks 2 MB)</label>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Foto Atlet (Otomatis Crop & Kompres)
+                  </label>
                   <input
                     type="file"
                     accept="image/*"

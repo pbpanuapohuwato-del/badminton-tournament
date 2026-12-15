@@ -788,6 +788,7 @@ export type Database = {
           end_date: string
           id: string
           location: string | null
+          public_info: Json | null
           start_date: string
           status: Database["public"]["Enums"]["tournament_status"] | null
           title: string
@@ -800,6 +801,7 @@ export type Database = {
           end_date: string
           id?: string
           location?: string | null
+          public_info?: Json | null
           start_date: string
           status?: Database["public"]["Enums"]["tournament_status"] | null
           title: string
@@ -811,6 +813,7 @@ export type Database = {
           end_date?: string
           id?: string
           location?: string | null
+          public_info?: Json | null
           start_date?: string
           status?: Database["public"]["Enums"]["tournament_status"] | null
           title?: string

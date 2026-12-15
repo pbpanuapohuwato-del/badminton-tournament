@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import * as XLSX from 'xlsx'
 import { createClient } from '@/utils/supabase/client'
-import type { Gender, PaymentStatus, Tables } from '@/utils/database.types'
+import type { Gender, PaymentStatus, Tables, TablesInsert } from '@/utils/database.types'
 import {
   CATEGORY_TYPE_LABEL,
   PAYMENT_STATUS_LABEL,
@@ -109,6 +110,12 @@ export default function ManageRegistrationsClient({
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null)
   const [rejectionReason, setRejectionReason] = useState('')
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null)
+
+  // Modal Import Excel (khusus Super Admin)
+  const [showImportModal, setShowImportModal] = useState(false)
+  const [importRows, setImportRows] = useState<TablesInsert<'athletes'>[]>([])
+  const [importErrors, setImportErrors] = useState<string[]>([])
+  const [importing, setImporting] = useState(false)
 
   const router = useRouter()
   const supabase = createClient()
@@ -428,6 +435,111 @@ export default function ManageRegistrationsClient({
     }
   }
 
+  const handleDownloadTemplate = () => {
+    const sample = [
+      {
+        full_name: 'Budi Santoso',
+        gender: 'M',
+        birth_date: '2005-08-17',
+        club_name: 'PB Panua',
+        pbsi_id: '191082103',
+        nik: '',
+        nickname: 'Budi',
+        birth_place: 'Pohuwato',
+      },
+    ]
+    const ws = XLSX.utils.json_to_sheet(sample)
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'Atlet')
+    XLSX.writeFile(wb, 'template-import-atlet.xlsx')
+  }
+
+  const handleExcelFile = async (file: File) => {
+    setImportErrors([])
+    setImportRows([])
+    try {
+      const buf = await file.arrayBuffer()
+      const wb = XLSX.read(buf, { type: 'array' })
+      const sheet = wb.Sheets[wb.SheetNames[0]]
+      const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' })
+
+      const valid: TablesInsert<'athletes'>[] = []
+      const errs: string[] = []
+
+      raw.forEach((row, idx) => {
+        const line = idx + 2
+        const fullName = String(row.full_name ?? row['Nama Lengkap'] ?? '').trim()
+        const rawGender = String(row.gender ?? row['Jenis Kelamin'] ?? 'M').trim().toUpperCase()
+        const gender: Gender =
+          rawGender === 'F' || rawGender === 'P' || rawGender === 'PUTRI' ? 'F' : 'M'
+        const birthDate = String(row.birth_date ?? row['Tanggal Lahir'] ?? '2005-01-01').trim() || '2005-01-01'
+        const clubName = String(row.club_name ?? row['Nama PB'] ?? '').trim() || null
+        const pbsiId = String(row.pbsi_id ?? row['ID PBSI'] ?? '').trim() || null
+        const nik = String(row.nik ?? row['NIK'] ?? '').trim() || null
+        const nickname = String(row.nickname ?? row['Nama Panggilan'] ?? '').trim() || null
+        const birthPlace = String(row.birth_place ?? row['Tempat Lahir'] ?? '').trim() || null
+
+        if (!fullName) {
+          errs.push(`Baris ${line}: Nama lengkap kosong.`)
+          return
+        }
+        if (!pbsiId && !nik) {
+          errs.push(`Baris ${line} (${fullName}): Wajib isi ID PBSI atau NIK.`)
+          return
+        }
+
+        valid.push({
+          full_name: fullName,
+          gender,
+          birth_date: birthDate,
+          club_name: clubName,
+          pbsi_id: pbsiId,
+          nik,
+          nickname,
+          birth_place: birthPlace,
+          created_by: userId,
+        })
+      })
+
+      setImportRows(valid)
+      setImportErrors(errs)
+    } catch (err) {
+      setImportErrors([
+        err instanceof Error ? err.message : 'Gagal membaca file Excel.',
+      ])
+    }
+  }
+
+  const handleExecuteImport = async () => {
+    if (importRows.length === 0) return
+    setImporting(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+
+    let inserted = 0
+    let skipped = 0
+
+    for (const row of importRows) {
+      const { error } = await supabase.from('athletes').insert(row)
+      if (error) {
+        skipped += 1
+      } else {
+        inserted += 1
+      }
+    }
+
+    setImporting(false)
+    setShowImportModal(false)
+    setImportRows([])
+    setImportErrors([])
+    setSuccessMsg(
+      `Import selesai: ${inserted} atlet berhasil ditambahkan${
+        skipped > 0 ? `, ${skipped} dilewati (duplikat ID PBSI/NIK atau tidak valid)` : ''
+      }.`
+    )
+    refresh()
+  }
+
   const handleDelete = (id: string) => {
     setConfirmDialog({
       title: 'Hapus Pendaftaran?',
@@ -569,13 +681,28 @@ export default function ManageRegistrationsClient({
               Input admin langsung masuk ke Peserta Sah tanpa verifikasi. Pendaftar mandiri diverifikasi di tab Antrean.
             </p>
           </div>
-          <button
-            onClick={openDirectModal}
-            disabled={categories.length === 0}
-            className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 transition disabled:opacity-50"
-          >
-            + Input Peserta Langsung
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setImportRows([])
+                  setImportErrors([])
+                  setShowImportModal(true)
+                }}
+                className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 transition"
+              >
+                📥 Import Atlet (Excel)
+              </button>
+            )}
+            <button
+              onClick={openDirectModal}
+              disabled={categories.length === 0}
+              className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 transition disabled:opacity-50"
+            >
+              + Input Peserta Langsung
+            </button>
+          </div>
         </div>
 
         {errorMsg && (
@@ -1013,6 +1140,70 @@ export default function ManageRegistrationsClient({
             </div>
           </div>
         )}
+        {isSuperAdmin && showImportModal && (
+          <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+            <div className="bg-slate-800 rounded-xl max-w-lg w-full p-6 border border-slate-700 space-y-4 max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-start gap-2">
+                <div>
+                  <h2 className="text-lg font-bold">Import Data Atlet (Excel)</h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Unggah file .xlsx / .xls / .csv berisi daftar atlet.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  className="rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-600"
+                >
+                  ⬇ Template Excel
+                </button>
+              </div>
+
+              <input
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) void handleExcelFile(f)
+                }}
+                className="w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 py-2 file:text-xs file:font-semibold file:text-white"
+              />
+
+              {importErrors.length > 0 && (
+                <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 text-xs text-red-400 space-y-1 max-h-32 overflow-y-auto">
+                  {importErrors.map((err, i) => (
+                    <p key={i}>• {err}</p>
+                  ))}
+                </div>
+              )}
+
+              {importRows.length > 0 && (
+                <p className="text-xs text-emerald-400 font-semibold">
+                  ✓ {importRows.length} baris atlet siap di-import.
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(false)}
+                  className="rounded-lg bg-slate-700 px-4 py-2 text-xs font-semibold text-slate-300"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={importing || importRows.length === 0}
+                  onClick={() => void handleExecuteImport()}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                >
+                  {importing ? 'Mengimport...' : `Import ${importRows.length} Atlet`}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
       </div>
     </div>

@@ -16,12 +16,12 @@ function TvAvatar({ name, photoUrl }: { name: string | null; photoUrl: string | 
       <img
         src={photoUrl}
         alt={name ?? 'Atlet'}
-        className="w-12 h-12 md:w-16 md:h-16 rounded-full object-cover border-2 border-indigo-400/50 shrink-0"
+        className="w-16 h-16 md:w-24 md:h-24 rounded-full object-cover border-4 border-white/80 shrink-0 shadow-lg"
       />
     )
   }
   return (
-    <div className="w-12 h-12 md:w-16 md:h-16 rounded-full bg-indigo-600/30 border-2 border-indigo-400/50 flex items-center justify-center text-lg md:text-2xl font-bold text-indigo-200 shrink-0">
+    <div className="w-16 h-16 md:w-24 md:h-24 rounded-full bg-white/20 border-4 border-white/60 flex items-center justify-center text-2xl md:text-4xl font-black text-white shrink-0">
       {initial}
     </div>
   )
@@ -119,7 +119,10 @@ export default function TvLiveScoreClient() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white p-4 md:p-6 flex flex-col justify-between">
+    <div
+      className="min-h-screen flex flex-col justify-between p-4 md:p-6"
+      style={{ backgroundColor: '#020617', color: '#ffffff' }}
+    >
       {/* Top TV Header */}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
         <div className="flex items-center gap-3">
@@ -128,14 +131,17 @@ export default function TvLiveScoreClient() {
             <img
               src={logoUrl}
               alt="Logo"
-              className="w-10 h-10 md:w-12 md:h-12 rounded-xl object-cover bg-white"
+              className="w-11 h-11 md:w-14 md:h-14 rounded-xl object-cover bg-white"
             />
           )}
           <div>
-            <h1 className="text-lg md:text-2xl font-black tracking-wide text-white">
+            <h1
+              className="text-lg md:text-2xl font-black tracking-wide"
+              style={{ color: '#ffffff' }}
+            >
               {appTitle}
             </h1>
-            <p className="text-xs text-emerald-400 font-bold tracking-widest uppercase">
+            <p className="text-xs md:text-sm text-emerald-400 font-bold tracking-widest uppercase">
               ● LIVE COURT SCOREBOARD
             </p>
           </div>
@@ -159,30 +165,28 @@ export default function TvLiveScoreClient() {
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-500 transition"
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500 transition"
           >
             ⛶ Layar Penuh
           </button>
         </div>
       </header>
 
-      {/* Main Scoreboard Grid */}
-      <main className="flex-1 flex items-center justify-center py-6">
+      {/* Main Scoreboard Grid (hampir penuh layar) */}
+      <main className="flex-1 flex items-stretch py-4 md:py-6">
         {displayMatches.length === 0 ? (
-          <div className="text-center space-y-2">
-            <p className="text-2xl font-bold text-slate-400">
+          <div className="w-full flex flex-col items-center justify-center text-center space-y-2">
+            <p className="text-2xl md:text-4xl font-bold text-slate-400">
               Belum ada pertandingan berlangsung
             </p>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm md:text-base text-slate-500">
               Skor akan tampil otomatis secara real-time saat wasit memulai pertandingan.
             </p>
           </div>
         ) : (
           <div
-            className={`w-full grid gap-6 ${
-              displayMatches.length === 1
-                ? 'grid-cols-1 max-w-5xl'
-                : 'grid-cols-1 lg:grid-cols-2'
+            className={`w-full grid gap-5 ${
+              displayMatches.length === 1 ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'
             }`}
           >
             {displayMatches.map((m) => {
@@ -191,43 +195,66 @@ export default function TvLiveScoreClient() {
               const p1Meta = findParticipant(m.category_id, m.player_1_name)
               const p2Meta = findParticipant(m.category_id, m.player_2_name)
 
+              const sides = [
+                {
+                  name: m.player_1_name,
+                  meta: p1Meta,
+                  score: currentSet.p1,
+                  rowBg: '#1e3a8a', // Biru Tua
+                  clubColor: '#bfdbfe',
+                  scoreBg: '#facc15', // Kuning Emas
+                  scoreColor: '#0f172a',
+                },
+                {
+                  name: m.player_2_name,
+                  meta: p2Meta,
+                  score: currentSet.p2,
+                  rowBg: '#881337', // Merah Maron
+                  clubColor: '#fecdd3',
+                  scoreBg: '#ffffff', // Putih Kontras
+                  scoreColor: '#881337',
+                },
+              ]
+
               return (
                 <div
                   key={m.id}
-                  className="bg-slate-900 border-2 border-slate-800 rounded-3xl p-6 md:p-8 space-y-6 shadow-2xl"
+                  className="rounded-3xl p-5 md:p-8 flex flex-col justify-between gap-5 shadow-2xl border-2 border-slate-200"
+                  style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-3">
                     <div>
-                      <span className="text-sm md:text-base font-bold text-indigo-300">
+                      <span
+                        className="text-base md:text-2xl font-black"
+                        style={{ color: '#1e3a8a' }}
+                      >
                         {m.category_name} • {m.round}
                       </span>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs md:text-base font-semibold" style={{ color: '#475569' }}>
                         {m.court_name || 'Lapangan'} • Match #{m.match_number}
                       </p>
                     </div>
                     <span
-                      className={`px-3 py-1 rounded-full text-xs font-black tracking-wider ${
-                        m.status === 'ongoing'
-                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
+                      className="px-4 py-1.5 rounded-full text-xs md:text-sm font-black tracking-wider shrink-0"
+                      style={{
+                        backgroundColor: m.status === 'ongoing' ? '#dc2626' : '#334155',
+                        color: '#ffffff',
+                      }}
                     >
                       {m.status === 'ongoing' ? '● LIVE' : 'TERJADWAL'}
                     </span>
                   </div>
 
-                  {/* Side 1 vs Side 2 */}
-                  <div className="space-y-4">
-                    {[
-                      { name: m.player_1_name, meta: p1Meta, score: currentSet.p1 },
-                      { name: m.player_2_name, meta: p2Meta, score: currentSet.p2 },
-                    ].map((side, idx) => (
+                  {/* Side 1 (Biru Tua) vs Side 2 (Merah Maron) */}
+                  <div className="flex-1 flex flex-col justify-center gap-4">
+                    {sides.map((side, idx) => (
                       <div
                         key={idx}
-                        className="flex items-center justify-between gap-4 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 md:p-5"
+                        className="flex items-center justify-between gap-4 rounded-2xl p-4 md:p-6 shadow-md"
+                        style={{ backgroundColor: side.rowBg }}
                       >
-                        <div className="flex items-center gap-3 md:gap-4 min-w-0">
-                          <div className="flex -space-x-2 shrink-0">
+                        <div className="flex items-center gap-4 md:gap-5 min-w-0">
+                          <div className="flex -space-x-3 shrink-0">
                             <TvAvatar
                               name={side.meta?.player_1_name ?? side.name}
                               photoUrl={side.meta?.player_1_photo ?? null}
@@ -241,17 +268,26 @@ export default function TvLiveScoreClient() {
                           </div>
                           <div className="min-w-0">
                             {side.meta?.club_name && (
-                              <p className="text-xs md:text-sm font-semibold text-indigo-400 truncate">
+                              <p
+                                className="text-xs md:text-base font-bold uppercase tracking-wide truncate"
+                                style={{ color: side.clubColor }}
+                              >
                                 {side.meta.club_name}
                               </p>
                             )}
-                            <p className="text-xl md:text-3xl font-black text-white truncate">
+                            <p
+                              className="text-2xl md:text-4xl lg:text-5xl font-black truncate"
+                              style={{ color: '#ffffff' }}
+                            >
                               {side.name}
                             </p>
                           </div>
                         </div>
 
-                        <div className="text-5xl md:text-7xl font-black text-emerald-400 tabular-nums shrink-0">
+                        <div
+                          className="min-w-[88px] md:min-w-[130px] px-4 py-2 rounded-2xl text-center text-6xl md:text-8xl font-black tabular-nums shrink-0 shadow-inner"
+                          style={{ backgroundColor: side.scoreBg, color: side.scoreColor }}
+                        >
                           {side.score}
                         </div>
                       </div>
@@ -259,7 +295,10 @@ export default function TvLiveScoreClient() {
                   </div>
 
                   {/* Set History */}
-                  <div className="flex items-center justify-between text-xs md:text-sm text-slate-400 border-t border-slate-800 pt-3">
+                  <div
+                    className="flex items-center justify-between text-sm md:text-lg font-bold border-t border-slate-200 pt-3"
+                    style={{ color: '#334155' }}
+                  >
                     <span>Skor Set: {m.score || '0-0'}</span>
                     <span>{m.tournament_title}</span>
                   </div>

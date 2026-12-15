@@ -38,6 +38,31 @@ const emptyAthleteDraft = (): QuickAthleteDraft => ({
   nik: '',
 })
 
+type ImportPreviewItem = {
+  p1: TablesInsert<'athletes'>
+  p2?: TablesInsert<'athletes'>
+}
+
+function normalizeExcelDate(val: unknown): string {
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    return val.toISOString().slice(0, 10)
+  }
+  if (typeof val === 'number' && val > 1000) {
+    // Excel serial date (epoch 1899-12-30)
+    const utcMs = Math.round((val - 25569) * 86400 * 1000)
+    const d = new Date(utcMs)
+    if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10)
+  }
+  const s = String(val ?? '').trim()
+  if (!s) return '2005-01-01'
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  const dmy = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/)
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`
+  }
+  return '2005-01-01'
+}
+
 async function fetchRegistrationBundle(
   supabase: ReturnType<typeof createClient>,
   userId: string,
@@ -113,7 +138,8 @@ export default function ManageRegistrationsClient({
 
   // Modal Import Excel (khusus Super Admin)
   const [showImportModal, setShowImportModal] = useState(false)
-  const [importRows, setImportRows] = useState<TablesInsert<'athletes'>[]>([])
+  const [importTargetCatId, setImportTargetCatId] = useState<string>('master_only')
+  const [importItems, setImportItems] = useState<ImportPreviewItem[]>([])
   const [importErrors, setImportErrors] = useState<string[]>([])
   const [importing, setImporting] = useState(false)
 
@@ -435,73 +461,137 @@ export default function ManageRegistrationsClient({
     }
   }
 
+  const importTargetCategory =
+    importTargetCatId === 'master_only' ? undefined : categoriesById.get(importTargetCatId)
+
   const handleDownloadTemplate = () => {
-    const sample = [
-      {
-        full_name: 'Budi Santoso',
-        gender: 'M',
-        birth_date: '2005-08-17',
-        club_name: 'PB Panua',
-        pbsi_id: '191082103',
-        nik: '',
-        nickname: 'Budi',
-        birth_place: 'Pohuwato',
-      },
-    ]
+    const isDoubleTarget = importTargetCategory?.type === 'double'
+    const sample = isDoubleTarget
+      ? [
+          {
+            player_1_name: 'Budi Santoso',
+            player_1_gender: 'M',
+            player_1_birth_date: '2005-08-17',
+            player_1_club: 'PB Panua',
+            player_1_pbsi_id: '191082103',
+            player_1_nik: '',
+            player_2_name: 'Andi Wijaya',
+            player_2_gender: 'M',
+            player_2_birth_date: '2005-05-12',
+            player_2_club: 'PB Panua',
+            player_2_pbsi_id: '191082104',
+            player_2_nik: '',
+          },
+        ]
+      : [
+          {
+            full_name: 'Budi Santoso',
+            gender: 'M',
+            birth_date: '2005-08-17',
+            club_name: 'PB Panua',
+            pbsi_id: '191082103',
+            nik: '',
+            nickname: 'Budi',
+            birth_place: 'Pohuwato',
+          },
+        ]
     const ws = XLSX.utils.json_to_sheet(sample)
     const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, 'Atlet')
-    XLSX.writeFile(wb, 'template-import-atlet.xlsx')
+    XLSX.utils.book_append_sheet(wb, ws, isDoubleTarget ? 'PasanganGanda' : 'Atlet')
+    XLSX.writeFile(
+      wb,
+      isDoubleTarget ? 'template-import-ganda.xlsx' : 'template-import-atlet.xlsx'
+    )
   }
 
   const handleExcelFile = async (file: File) => {
     setImportErrors([])
-    setImportRows([])
+    setImportItems([])
     try {
       const buf = await file.arrayBuffer()
-      const wb = XLSX.read(buf, { type: 'array' })
+      const wb = XLSX.read(buf, { type: 'array', cellDates: true })
       const sheet = wb.Sheets[wb.SheetNames[0]]
       const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' })
 
-      const valid: TablesInsert<'athletes'>[] = []
+      const valid: ImportPreviewItem[] = []
       const errs: string[] = []
+      const isDoubleTarget = importTargetCategory?.type === 'double'
+
+      const parseGender = (v: unknown): Gender => {
+        const s = String(v ?? 'M').trim().toUpperCase()
+        return s === 'F' || s === 'P' || s === 'PUTRI' ? 'F' : 'M'
+      }
 
       raw.forEach((row, idx) => {
         const line = idx + 2
-        const fullName = String(row.full_name ?? row['Nama Lengkap'] ?? '').trim()
-        const rawGender = String(row.gender ?? row['Jenis Kelamin'] ?? 'M').trim().toUpperCase()
-        const gender: Gender =
-          rawGender === 'F' || rawGender === 'P' || rawGender === 'PUTRI' ? 'F' : 'M'
-        const birthDate = String(row.birth_date ?? row['Tanggal Lahir'] ?? '2005-01-01').trim() || '2005-01-01'
-        const clubName = String(row.club_name ?? row['Nama PB'] ?? '').trim() || null
-        const pbsiId = String(row.pbsi_id ?? row['ID PBSI'] ?? '').trim() || null
-        const nik = String(row.nik ?? row['NIK'] ?? '').trim() || null
-        const nickname = String(row.nickname ?? row['Nama Panggilan'] ?? '').trim() || null
-        const birthPlace = String(row.birth_place ?? row['Tempat Lahir'] ?? '').trim() || null
+        if (isDoubleTarget) {
+          const p1Name = String(row.player_1_name ?? row['Nama Pemain 1'] ?? '').trim()
+          const p1Pbsi = String(row.player_1_pbsi_id ?? row['ID PBSI 1'] ?? '').trim() || null
+          const p1Nik = String(row.player_1_nik ?? row['NIK 1'] ?? '').trim() || null
+          const p2Name = String(row.player_2_name ?? row['Nama Pemain 2'] ?? '').trim()
+          const p2Pbsi = String(row.player_2_pbsi_id ?? row['ID PBSI 2'] ?? '').trim() || null
+          const p2Nik = String(row.player_2_nik ?? row['NIK 2'] ?? '').trim() || null
 
-        if (!fullName) {
-          errs.push(`Baris ${line}: Nama lengkap kosong.`)
-          return
-        }
-        if (!pbsiId && !nik) {
-          errs.push(`Baris ${line} (${fullName}): Wajib isi ID PBSI atau NIK.`)
-          return
-        }
+          if (!p1Name || !p2Name) {
+            errs.push(`Baris ${line}: Nama Pemain 1 & Pemain 2 wajib diisi.`)
+            return
+          }
+          if ((!p1Pbsi && !p1Nik) || (!p2Pbsi && !p2Nik)) {
+            errs.push(`Baris ${line}: Pemain 1 & 2 masing-masing wajib isi ID PBSI atau NIK.`)
+            return
+          }
 
-        valid.push({
-          full_name: fullName,
-          gender,
-          birth_date: birthDate,
-          club_name: clubName,
-          pbsi_id: pbsiId,
-          nik,
-          nickname,
-          birth_place: birthPlace,
-          created_by: userId,
-        })
+          valid.push({
+            p1: {
+              full_name: p1Name,
+              gender: parseGender(row.player_1_gender ?? row['Gender 1']),
+              birth_date: normalizeExcelDate(row.player_1_birth_date ?? row['Tgl Lahir 1']),
+              club_name: String(row.player_1_club ?? row['Klub 1'] ?? '').trim() || null,
+              pbsi_id: p1Pbsi,
+              nik: p1Nik,
+              created_by: userId,
+            },
+            p2: {
+              full_name: p2Name,
+              gender: parseGender(row.player_2_gender ?? row['Gender 2']),
+              birth_date: normalizeExcelDate(row.player_2_birth_date ?? row['Tgl Lahir 2']),
+              club_name: String(row.player_2_club ?? row['Klub 2'] ?? '').trim() || null,
+              pbsi_id: p2Pbsi,
+              nik: p2Nik,
+              created_by: userId,
+            },
+          })
+        } else {
+          const fullName = String(row.full_name ?? row['Nama Lengkap'] ?? '').trim()
+          const pbsiId = String(row.pbsi_id ?? row['ID PBSI'] ?? '').trim() || null
+          const nik = String(row.nik ?? row['NIK'] ?? '').trim() || null
+
+          if (!fullName) {
+            errs.push(`Baris ${line}: Nama lengkap kosong.`)
+            return
+          }
+          if (!pbsiId && !nik) {
+            errs.push(`Baris ${line} (${fullName}): Wajib isi ID PBSI atau NIK.`)
+            return
+          }
+
+          valid.push({
+            p1: {
+              full_name: fullName,
+              gender: parseGender(row.gender ?? row['Jenis Kelamin']),
+              birth_date: normalizeExcelDate(row.birth_date ?? row['Tanggal Lahir']),
+              club_name: String(row.club_name ?? row['Nama PB'] ?? '').trim() || null,
+              pbsi_id: pbsiId,
+              nik,
+              nickname: String(row.nickname ?? row['Nama Panggilan'] ?? '').trim() || null,
+              birth_place: String(row.birth_place ?? row['Tempat Lahir'] ?? '').trim() || null,
+              created_by: userId,
+            },
+          })
+        }
       })
 
-      setImportRows(valid)
+      setImportItems(valid)
       setImportErrors(errs)
     } catch (err) {
       setImportErrors([
@@ -510,33 +600,105 @@ export default function ManageRegistrationsClient({
     }
   }
 
+  const upsertOrFindAthlete = async (
+    payload: TablesInsert<'athletes'>
+  ): Promise<{ id?: string; error?: string }> => {
+    const { data, error } = await supabase
+      .from('athletes')
+      .insert(payload)
+      .select('id')
+      .single()
+
+    if (data?.id) return { id: data.id }
+
+    if (error?.code === '23505') {
+      // Cari atlet yang sudah ada berdasarkan ID PBSI atau NIK
+      if (payload.pbsi_id) {
+        const { data: existing } = await supabase
+          .from('athletes')
+          .select('id')
+          .ilike('pbsi_id', payload.pbsi_id.trim())
+          .maybeSingle()
+        if (existing?.id) return { id: existing.id }
+      }
+      if (payload.nik) {
+        const { data: existing } = await supabase
+          .from('athletes')
+          .select('id')
+          .eq('nik', payload.nik.trim())
+          .maybeSingle()
+        if (existing?.id) return { id: existing.id }
+      }
+    }
+
+    return { error: error?.message ?? 'Gagal menyimpan atlet.' }
+  }
+
   const handleExecuteImport = async () => {
-    if (importRows.length === 0) return
+    if (importItems.length === 0) return
     setImporting(true)
     setErrorMsg('')
     setSuccessMsg('')
 
     let inserted = 0
     let skipped = 0
+    let lastErr = ''
 
-    for (const row of importRows) {
-      const { error } = await supabase.from('athletes').insert(row)
-      if (error) {
+    for (const item of importItems) {
+      const r1 = await upsertOrFindAthlete(item.p1)
+      if (!r1.id) {
         skipped += 1
-      } else {
-        inserted += 1
+        lastErr = r1.error ?? lastErr
+        continue
       }
+
+      if (importTargetCategory) {
+        let r2Id: string | null = null
+        if (importTargetCategory.type === 'double' && item.p2) {
+          const r2 = await upsertOrFindAthlete(item.p2)
+          if (!r2.id) {
+            skipped += 1
+            lastErr = r2.error ?? lastErr
+            continue
+          }
+          r2Id = r2.id
+        }
+
+        const { error: regErr } = await supabase.from('registrations').insert({
+          category_id: importTargetCategory.id,
+          athlete_1_id: r1.id,
+          athlete_2_id: r2Id,
+          club_name: item.p1.club_name ?? null,
+          source: 'admin',
+          status: 'verified',
+          payment_status: 'paid',
+          submitted_by: userId,
+          verified_by: userId,
+        })
+
+        if (regErr) {
+          skipped += 1
+          lastErr = regErr.message
+          continue
+        }
+      }
+
+      inserted += 1
     }
 
     setImporting(false)
     setShowImportModal(false)
-    setImportRows([])
+    setImportItems([])
     setImportErrors([])
-    setSuccessMsg(
-      `Import selesai: ${inserted} atlet berhasil ditambahkan${
-        skipped > 0 ? `, ${skipped} dilewati (duplikat ID PBSI/NIK atau tidak valid)` : ''
-      }.`
-    )
+    if (inserted === 0 && lastErr) {
+      setErrorMsg(`Import gagal: ${lastErr}`)
+    } else {
+      setSuccessMsg(
+        `Import selesai: ${inserted} berhasil${
+          skipped > 0 ? `, ${skipped} dilewati (${lastErr || 'duplikat/tidak valid'})` : ''
+        }.`
+      )
+    }
     refresh()
   }
 
@@ -686,7 +848,7 @@ export default function ManageRegistrationsClient({
               <button
                 type="button"
                 onClick={() => {
-                  setImportRows([])
+                  setImportItems([])
                   setImportErrors([])
                   setShowImportModal(true)
                 }}
@@ -1159,6 +1321,30 @@ export default function ManageRegistrationsClient({
                 </button>
               </div>
 
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Tujuan Import
+                </label>
+                <select
+                  value={importTargetCatId}
+                  onChange={(e) => {
+                    setImportTargetCatId(e.target.value)
+                    setImportItems([])
+                    setImportErrors([])
+                  }}
+                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white"
+                >
+                  <option value="master_only">Hanya Import ke Master Atlet</option>
+                  {categories
+                    .filter((c) => c.type !== 'team')
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        Daftarkan ke: {c.name} ({CATEGORY_TYPE_LABEL[c.type]})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
               <input
                 type="file"
                 accept=".xlsx,.xls,.csv"
@@ -1177,9 +1363,9 @@ export default function ManageRegistrationsClient({
                 </div>
               )}
 
-              {importRows.length > 0 && (
+              {importItems.length > 0 && (
                 <p className="text-xs text-emerald-400 font-semibold">
-                  ✓ {importRows.length} baris atlet siap di-import.
+                  ✓ {importItems.length} baris siap di-import.
                 </p>
               )}
 
@@ -1193,11 +1379,11 @@ export default function ManageRegistrationsClient({
                 </button>
                 <button
                   type="button"
-                  disabled={importing || importRows.length === 0}
+                  disabled={importing || importItems.length === 0}
                   onClick={() => void handleExecuteImport()}
                   className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                 >
-                  {importing ? 'Mengimport...' : `Import ${importRows.length} Atlet`}
+                  {importing ? 'Mengimport...' : `Import ${importItems.length} Baris`}
                 </button>
               </div>
             </div>

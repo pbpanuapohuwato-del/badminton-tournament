@@ -7,6 +7,26 @@ import type { Tables } from '@/utils/database.types'
 import ThemeToggle from '@/components/ThemeToggle'
 
 type LiveMatchRow = Tables<'public_live_matches'>
+type VerifiedParticipant = Tables<'public_verified_participants'>
+
+function PlayerAvatar({ name, photoUrl }: { name: string | null; photoUrl: string | null }) {
+  const initial = (name ?? '?').trim().charAt(0).toUpperCase() || '?'
+  if (photoUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={photoUrl}
+        alt={name ?? 'Atlet'}
+        className="w-8 h-8 rounded-full object-cover border border-slate-600 shrink-0"
+      />
+    )
+  }
+  return (
+    <div className="w-8 h-8 rounded-full bg-indigo-600/25 border border-indigo-500/40 flex items-center justify-center text-xs font-bold text-indigo-300 shrink-0">
+      {initial}
+    </div>
+  )
+}
 
 async function fetchPublicLiveMatches(supabase: ReturnType<typeof createClient>) {
   return supabase
@@ -18,6 +38,7 @@ async function fetchPublicLiveMatches(supabase: ReturnType<typeof createClient>)
 
 export default function PublicLiveScoreClient() {
   const [rows, setRows] = useState<LiveMatchRow[]>([])
+  const [participants, setParticipants] = useState<VerifiedParticipant[]>([])
   const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
   const [logoUrl, setLogoUrl] = useState('')
   const [filterStatus, setFilterStatus] = useState<'all' | 'ongoing' | 'scheduled' | 'finished'>(
@@ -36,12 +57,14 @@ export default function PublicLiveScoreClient() {
     void Promise.all([
       fetchPublicLiveMatches(supabase),
       supabase.from('app_settings').select('app_title, logo_url').eq('id', 1).maybeSingle(),
-    ]).then(([res, settingsRes]) => {
+      supabase.from('public_verified_participants').select('*'),
+    ]).then(([res, settingsRes, partRes]) => {
       if (!active) return
       if (settingsRes.data) {
         setAppTitle(settingsRes.data.app_title)
         setLogoUrl(settingsRes.data.logo_url ?? '')
       }
+      setParticipants(partRes.data ?? [])
       apply(res)
     })
 
@@ -103,6 +126,12 @@ export default function PublicLiveScoreClient() {
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle compact />
+            <Link
+              href="/tv"
+              className="rounded-lg bg-slate-700 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-600 transition"
+            >
+              📺 Layar TV
+            </Link>
             <Link
               href="/login"
               className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition"
@@ -172,31 +201,49 @@ export default function PublicLiveScoreClient() {
                 </p>
 
                 <div className="space-y-1.5 text-sm font-semibold">
-                  <div
-                    className={`px-3 py-2 rounded-lg border flex justify-between items-center ${
-                      m.winner_name && m.winner_name === m.player_1_name
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                        : 'bg-slate-900/60 border-slate-700 text-white'
-                    }`}
-                  >
-                    <span className="truncate">{m.player_1_name}</span>
-                    {m.winner_name && m.winner_name === m.player_1_name && (
-                      <span className="text-[10px] text-emerald-400">MENANG</span>
-                    )}
-                  </div>
-
-                  <div
-                    className={`px-3 py-2 rounded-lg border flex justify-between items-center ${
-                      m.winner_name && m.winner_name === m.player_2_name
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                        : 'bg-slate-900/60 border-slate-700 text-white'
-                    }`}
-                  >
-                    <span className="truncate">{m.player_2_name}</span>
-                    {m.winner_name && m.winner_name === m.player_2_name && (
-                      <span className="text-[10px] text-emerald-400">MENANG</span>
-                    )}
-                  </div>
+                  {[
+                    { sideName: m.player_1_name },
+                    { sideName: m.player_2_name },
+                  ].map(({ sideName }, idx) => {
+                    const matched = participants.find((p) => {
+                      if (p.category_id !== m.category_id) return false
+                      const pairName =
+                        p.player_1_name && p.player_2_name
+                          ? `${p.player_1_name} & ${p.player_2_name}`
+                          : p.player_1_name
+                      return p.team_name === sideName || pairName === sideName
+                    })
+                    const isWinner = Boolean(m.winner_name && m.winner_name === sideName)
+                    return (
+                      <div
+                        key={idx}
+                        className={`px-3 py-2 rounded-lg border flex justify-between items-center gap-2 ${
+                          isWinner
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                            : 'bg-slate-900/60 border-slate-700 text-white'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex -space-x-1.5 shrink-0">
+                            <PlayerAvatar
+                              name={matched?.player_1_name ?? sideName}
+                              photoUrl={matched?.player_1_photo ?? null}
+                            />
+                            {matched?.player_2_name && (
+                              <PlayerAvatar
+                                name={matched.player_2_name}
+                                photoUrl={matched.player_2_photo ?? null}
+                              />
+                            )}
+                          </div>
+                          <span className="truncate">{sideName}</span>
+                        </div>
+                        {isWinner && (
+                          <span className="text-[10px] text-emerald-400 shrink-0">MENANG</span>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
 
                 <div className="flex justify-between items-center pt-1 text-xs">

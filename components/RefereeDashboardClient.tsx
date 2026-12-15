@@ -9,13 +9,19 @@ import {
   type SetScore,
 } from '@/utils/bracketEngine'
 import { CATEGORY_TYPE_LABEL, registrationDisplayName } from '@/utils/tournamentHelpers'
+import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
+
+type PlayerBoxInfo = {
+  name: string
+  club: string
+}
 
 type CourtPositions = {
-  // Side 1 (atas/kiri) & Side 2 (bawah/kanan): [rightBoxName, leftBoxName]
-  side1Right: string
-  side1Left: string
-  side2Right: string
-  side2Left: string
+  // Side 1 (atas/kiri) & Side 2 (bawah/kanan): [rightBox, leftBox]
+  side1Right: PlayerBoxInfo
+  side1Left: PlayerBoxInfo
+  side2Right: PlayerBoxInfo
+  side2Left: PlayerBoxInfo
 }
 
 type UmpireSnapshot = {
@@ -85,14 +91,15 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
   const [intervalKind, setIntervalKind] = useState<IntervalKind>('midgame')
   const [intervalSeconds, setIntervalSeconds] = useState(0)
   const [positions, setPositions] = useState<CourtPositions>({
-    side1Right: 'Pemain 1',
-    side1Left: '',
-    side2Right: 'Pemain 2',
-    side2Left: '',
+    side1Right: { name: 'Pemain 1', club: '' },
+    side1Left: { name: '', club: '' },
+    side2Right: { name: 'Pemain 2', club: '' },
+    side2Left: { name: '', club: '' },
   })
   const [callout, setCallout] = useState('Love all, play')
   const [shuttleCount, setShuttleCount] = useState(1)
   const [showShuttleConfirm, setShowShuttleConfirm] = useState(false)
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null)
   const [history, setHistory] = useState<UmpireSnapshot[]>([])
 
   const supabase = createClient()
@@ -166,25 +173,27 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
     const r2 = m.player_2_reg_id ? registrationsById.get(m.player_2_reg_id) : undefined
 
     if (cat?.type === 'double' && r1 && r2) {
-      const a11 = r1.athlete_1_id ? athletesById.get(r1.athlete_1_id)?.full_name : 'P1A'
-      const a12 = r1.athlete_2_id ? athletesById.get(r1.athlete_2_id)?.full_name : 'P1B'
-      const a21 = r2.athlete_1_id ? athletesById.get(r2.athlete_1_id)?.full_name : 'P2A'
-      const a22 = r2.athlete_2_id ? athletesById.get(r2.athlete_2_id)?.full_name : 'P2B'
+      const a11 = r1.athlete_1_id ? athletesById.get(r1.athlete_1_id) : undefined
+      const a12 = r1.athlete_2_id ? athletesById.get(r1.athlete_2_id) : undefined
+      const a21 = r2.athlete_1_id ? athletesById.get(r2.athlete_1_id) : undefined
+      const a22 = r2.athlete_2_id ? athletesById.get(r2.athlete_2_id) : undefined
       return {
-        side1Right: a11 ?? 'P1A',
-        side1Left: a12 ?? 'P1B',
-        side2Right: a21 ?? 'P2A',
-        side2Left: a22 ?? 'P2B',
+        side1Right: { name: a11?.full_name ?? 'P1A', club: a11?.club_name ?? r1.club_name ?? '' },
+        side1Left: { name: a12?.full_name ?? 'P1B', club: a12?.club_name ?? r1.club_name ?? '' },
+        side2Right: { name: a21?.full_name ?? 'P2A', club: a21?.club_name ?? r2.club_name ?? '' },
+        side2Left: { name: a22?.full_name ?? 'P2B', club: a22?.club_name ?? r2.club_name ?? '' },
       }
     }
 
     const n1 = playerName(m, 1)
     const n2 = playerName(m, 2)
+    const c1 = (r1?.athlete_1_id ? athletesById.get(r1.athlete_1_id)?.club_name : null) ?? r1?.club_name ?? ''
+    const c2 = (r2?.athlete_1_id ? athletesById.get(r2.athlete_1_id)?.club_name : null) ?? r2?.club_name ?? ''
     return {
-      side1Right: n1,
-      side1Left: n1,
-      side2Right: n2,
-      side2Left: n2,
+      side1Right: { name: n1, club: c1 },
+      side1Left: { name: n1, club: c1 },
+      side2Right: { name: n2, club: c2 },
+      side2Left: { name: n2, club: c2 },
     }
   }
 
@@ -245,6 +254,7 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
   }
 
   const handlePoint = (scoringSide: 1 | 2) => {
+    if (phase !== 'playing') return
     const cur = sets[currentSetIdx]
     const prevSnapshot: UmpireSnapshot = {
       sets: sets.map((s) => ({ ...s })),
@@ -257,8 +267,8 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
     }
     setHistory((h) => [...h, prevSnapshot])
 
-    const nextP1 = scoringSide === 1 ? cur.p1 + 1 : cur.p1
-    const nextP2 = scoringSide === 2 ? cur.p2 + 1 : cur.p2
+    const nextP1 = Math.min(30, scoringSide === 1 ? cur.p1 + 1 : cur.p1)
+    const nextP2 = Math.min(30, scoringSide === 2 ? cur.p2 + 1 : cur.p2)
     const nextSets = sets.map((s, idx) =>
       idx === currentSetIdx ? { p1: nextP1, p2: nextP2 } : s
     )
@@ -291,7 +301,7 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
     if (winnerOfSet) {
       const setsWon1 = nextSets.filter((s) => isSetWon(s.p1, s.p2) === 1).length
       const setsWon2 = nextSets.filter((s) => isSetWon(s.p1, s.p2) === 2).length
-      if (setsWon1 === 2 || setsWon2 === 2) {
+      if (setsWon1 === 2 || setsWon2 === 2 || currentSetIdx >= 2) {
         setCallout(`Game & Match (${nextP1} - ${nextP2})`)
         setPhase('summary')
       } else {
@@ -344,17 +354,30 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
   }
 
   const handleContinueFromInterval = () => {
-    setIntervalSeconds(0)
-    if (intervalKind === 'between_games') {
-      const nextIdx = Math.min(2, currentSetIdx + 1)
-      setCurrentSetIdx(nextIdx)
-      // Pindah sisi lapangan otomatis saat berganti game
-      setLeftSideTeam((prev) => (prev === 1 ? 2 : 1))
-      setCallout(`Game ${nextIdx + 1}, pindah sisi, love all, play`)
-    } else {
-      setCallout(`${curSet.p1}, ${curSet.p2}, play`)
-    }
-    setPhase('playing')
+    const label =
+      intervalKind === 'between_games'
+        ? `Lanjut ke Game ${currentSetIdx + 2}`
+        : 'Lanjutkan Pertandingan'
+
+    setConfirmDialog({
+      title: `${label}?`,
+      message: 'Apakah Anda yakin ingin melanjutkan pertandingan sekarang?',
+      confirmLabel: 'Ya, Lanjutkan',
+      variant: 'warning',
+      onConfirm: () => {
+        setIntervalSeconds(0)
+        if (intervalKind === 'between_games') {
+          const nextIdx = Math.min(2, currentSetIdx + 1)
+          setCurrentSetIdx(nextIdx)
+          // Pindah sisi lapangan otomatis saat berganti game
+          setLeftSideTeam((prev) => (prev === 1 ? 2 : 1))
+          setCallout(`Game ${nextIdx + 1}, pindah sisi, love all, play`)
+        } else {
+          setCallout(`${curSet.p1}, ${curSet.p2}, play`)
+        }
+        setPhase('playing')
+      },
+    })
   }
 
   const handleFinishMatch = async () => {
@@ -597,36 +620,64 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
                   </div>
                 </div>
 
-                {/* Visual Court Setup */}
+                {/* Visual Court Setup (Kiri: Atas=Kiri, Bawah=Kanan | Kanan: Atas=Kanan, Bawah=Kiri) */}
                 <div className="grid grid-cols-2 gap-1 bg-slate-950 p-2 rounded-xl border-2 border-slate-700">
                   {/* Sisi Kiri Layar */}
                   <div className="space-y-1">
+                    <div className="h-20 rounded-lg border bg-slate-900 border-slate-700 flex flex-col items-center justify-center p-2 text-center text-slate-300">
+                      {leftBoxes.left.club && (
+                        <span className="text-[10px] text-indigo-300 font-medium truncate max-w-full">
+                          {leftBoxes.left.club}
+                        </span>
+                      )}
+                      <span className="text-xs font-semibold truncate max-w-full">
+                        {leftBoxes.left.name}
+                      </span>
+                    </div>
                     <div
-                      className={`h-20 rounded-lg border flex items-center justify-center text-xs font-semibold p-2 text-center ${
+                      className={`h-20 rounded-lg border flex flex-col items-center justify-center p-2 text-center ${
                         servingSide === leftSideTeam
                           ? 'bg-rose-500/25 border-rose-400 text-rose-200'
                           : 'bg-slate-900 border-slate-700 text-slate-300'
                       }`}
                     >
-                      {leftBoxes.right}
-                    </div>
-                    <div className="h-20 rounded-lg border bg-slate-900 border-slate-700 flex items-center justify-center text-xs font-semibold p-2 text-center text-slate-300">
-                      {leftBoxes.left}
+                      {leftBoxes.right.club && (
+                        <span className="text-[10px] text-indigo-300 font-medium truncate max-w-full">
+                          {leftBoxes.right.club}
+                        </span>
+                      )}
+                      <span className="text-xs font-semibold truncate max-w-full">
+                        {leftBoxes.right.name}
+                      </span>
                     </div>
                   </div>
                   {/* Sisi Kanan Layar */}
                   <div className="space-y-1">
-                    <div className="h-20 rounded-lg border bg-slate-900 border-slate-700 flex items-center justify-center text-xs font-semibold p-2 text-center text-slate-300">
-                      {rightBoxes.left}
-                    </div>
                     <div
-                      className={`h-20 rounded-lg border flex items-center justify-center text-xs font-semibold p-2 text-center ${
+                      className={`h-20 rounded-lg border flex flex-col items-center justify-center p-2 text-center ${
                         servingSide === rightSideTeam
                           ? 'bg-rose-500/25 border-rose-400 text-rose-200'
                           : 'bg-slate-900 border-slate-700 text-slate-300'
                       }`}
                     >
-                      {rightBoxes.right}
+                      {rightBoxes.right.club && (
+                        <span className="text-[10px] text-indigo-300 font-medium truncate max-w-full">
+                          {rightBoxes.right.club}
+                        </span>
+                      )}
+                      <span className="text-xs font-semibold truncate max-w-full">
+                        {rightBoxes.right.name}
+                      </span>
+                    </div>
+                    <div className="h-20 rounded-lg border bg-slate-900 border-slate-700 flex flex-col items-center justify-center p-2 text-center text-slate-300">
+                      {rightBoxes.left.club && (
+                        <span className="text-[10px] text-indigo-300 font-medium truncate max-w-full">
+                          {rightBoxes.left.club}
+                        </span>
+                      )}
+                      <span className="text-xs font-semibold truncate max-w-full">
+                        {rightBoxes.left.name}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -711,8 +762,9 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
                 <div className="flex items-stretch gap-2">
                   <button
                     type="button"
+                    disabled={phase !== 'playing'}
                     onClick={() => handlePoint(leftSideTeam)}
-                    className="w-16 md:w-20 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 transition flex flex-col items-center justify-center font-black text-xl text-white"
+                    className="w-16 md:w-20 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 transition flex flex-col items-center justify-center font-black text-xl text-white disabled:opacity-35 disabled:pointer-events-none"
                   >
                     +1
                   </button>
@@ -721,52 +773,81 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
                     {/* Sisi Kiri (menghadap ke kanan: Kiri pemain di Atas, Kanan pemain di Bawah) */}
                     <div className="space-y-1">
                       <div
-                        className={`h-20 rounded-lg border flex items-center justify-center text-xs font-semibold p-2 text-center ${
+                        className={`h-20 rounded-lg border flex flex-col items-center justify-center p-2 text-center ${
                           servingSide === leftSideTeam && !serverIsEven
                             ? 'bg-rose-500/30 border-rose-400 text-rose-100'
                             : 'bg-slate-900 border-slate-700 text-slate-300'
                         }`}
                       >
-                        {leftBoxes.left}
+                        {leftBoxes.left.club && (
+                          <span className="text-[10px] text-indigo-300 font-medium truncate max-w-full">
+                            {leftBoxes.left.club}
+                          </span>
+                        )}
+                        <span className="text-xs font-semibold truncate max-w-full">
+                          {leftBoxes.left.name}
+                        </span>
                       </div>
                       <div
-                        className={`h-20 rounded-lg border flex items-center justify-center text-xs font-semibold p-2 text-center ${
+                        className={`h-20 rounded-lg border flex flex-col items-center justify-center p-2 text-center ${
                           servingSide === leftSideTeam && serverIsEven
                             ? 'bg-rose-500/30 border-rose-400 text-rose-100'
                             : 'bg-slate-900 border-slate-700 text-slate-300'
                         }`}
                       >
-                        {leftBoxes.right}
+                        {leftBoxes.right.club && (
+                          <span className="text-[10px] text-indigo-300 font-medium truncate max-w-full">
+                            {leftBoxes.right.club}
+                          </span>
+                        )}
+                        <span className="text-xs font-semibold truncate max-w-full">
+                          {leftBoxes.right.name}
+                        </span>
                       </div>
                     </div>
 
                     {/* Sisi Kanan (menghadap ke kiri: Kanan pemain di Atas, Kiri pemain di Bawah) */}
                     <div className="space-y-1">
                       <div
-                        className={`h-20 rounded-lg border flex items-center justify-center text-xs font-semibold p-2 text-center ${
+                        className={`h-20 rounded-lg border flex flex-col items-center justify-center p-2 text-center ${
                           servingSide === rightSideTeam && serverIsEven
                             ? 'bg-rose-500/30 border-rose-400 text-rose-100'
                             : 'bg-slate-900 border-slate-700 text-slate-300'
                         }`}
                       >
-                        {rightBoxes.right}
+                        {rightBoxes.right.club && (
+                          <span className="text-[10px] text-indigo-300 font-medium truncate max-w-full">
+                            {rightBoxes.right.club}
+                          </span>
+                        )}
+                        <span className="text-xs font-semibold truncate max-w-full">
+                          {rightBoxes.right.name}
+                        </span>
                       </div>
                       <div
-                        className={`h-20 rounded-lg border flex items-center justify-center text-xs font-semibold p-2 text-center ${
+                        className={`h-20 rounded-lg border flex flex-col items-center justify-center p-2 text-center ${
                           servingSide === rightSideTeam && !serverIsEven
                             ? 'bg-rose-500/30 border-rose-400 text-rose-100'
                             : 'bg-slate-900 border-slate-700 text-slate-300'
                         }`}
                       >
-                        {rightBoxes.left}
+                        {rightBoxes.left.club && (
+                          <span className="text-[10px] text-indigo-300 font-medium truncate max-w-full">
+                            {rightBoxes.left.club}
+                          </span>
+                        )}
+                        <span className="text-xs font-semibold truncate max-w-full">
+                          {rightBoxes.left.name}
+                        </span>
                       </div>
                     </div>
                   </div>
 
                   <button
                     type="button"
+                    disabled={phase !== 'playing'}
                     onClick={() => handlePoint(rightSideTeam)}
-                    className="w-16 md:w-20 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 transition flex flex-col items-center justify-center font-black text-xl text-white"
+                    className="w-16 md:w-20 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 transition flex flex-col items-center justify-center font-black text-xl text-white disabled:opacity-35 disabled:pointer-events-none"
                   >
                     +1
                   </button>
@@ -890,6 +971,7 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
           </div>
         </div>
       )}
+      <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
     </div>
   )
 }

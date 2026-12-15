@@ -25,7 +25,16 @@ import BracketAndScheduleView from '@/components/BracketAndScheduleView'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 import DrawWizardModal, { type DrawWizardResult } from '@/components/DrawWizardModal'
 import ManageTvCodesModal from '@/components/ManageTvCodesModal'
+import AutoScheduleModal from '@/components/AutoScheduleModal'
 import { exportDrawToPdf, exportScheduleToPdf } from '@/utils/pdfExport'
+import {
+  DEFAULT_SCHEDULE_POLICY,
+  detectScheduleConflicts,
+  findNearestSafeTimeIso,
+  type PlannedScheduleAssignment,
+  type ScheduleContext,
+  type SchedulePolicy,
+} from '@/utils/scheduleEngine'
 
 async function fetchMatchesBundle(
   supabase: ReturnType<typeof createClient>,
@@ -121,6 +130,9 @@ export default function ManageMatchesClient({
   const [referees, setReferees] = useState<Tables<'profiles'>[]>([])
   const [tvDisplays, setTvDisplays] = useState<Tables<'tv_court_displays'>[]>([])
   const [showTvCodesModal, setShowTvCodesModal] = useState(false)
+  const [showAutoScheduleModal, setShowAutoScheduleModal] = useState(false)
+  const [schedulePolicy, setSchedulePolicy] = useState<SchedulePolicy>(DEFAULT_SCHEDULE_POLICY)
+  const [overrideConflict, setOverrideConflict] = useState(false)
   const [appSettings, setAppSettings] = useState<{ app_title: string; logo_url: string | null }>({
     app_title: 'BADMINTON PLANNER - PBSI POHUWATO',
     logo_url: null,
@@ -223,6 +235,31 @@ export default function ManageMatchesClient({
   const categoriesById = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
     [categories]
+  )
+  const teamMembersByRegId = useMemo(() => {
+    const map = new Map<string, Tables<'team_members'>[]>()
+    for (const tm of teamMembers) {
+      const list = map.get(tm.registration_id) ?? []
+      list.push(tm)
+      map.set(tm.registration_id, list)
+    }
+    return map
+  }, [teamMembers])
+  const refereesById = useMemo(
+    () => new Map(referees.map((r) => [r.id, r])),
+    [referees]
+  )
+
+  const scheduleContext: ScheduleContext = useMemo(
+    () => ({
+      allMatches: matches,
+      categoriesById,
+      registrationsById,
+      athletesById,
+      teamMembersByRegId,
+      refereesById,
+    }),
+    [matches, categoriesById, registrationsById, athletesById, teamMembersByRegId, refereesById]
   )
 
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId)
@@ -558,18 +595,105 @@ export default function ManageMatchesClient({
     void executeAdvanceGroupsToKnockout()
   }
 
+  const manualScheduleConflicts = useMemo(() => {
+    if (!scheduleMatch || !scheduledTime) return []
+    const iso = new Date(scheduledTime).toISOString()
+    return detectScheduleConflicts(
+      scheduleMatch,
+      iso,
+      courtName.trim() || null,
+      refereeId || null,
+      schedulePolicy,
+      scheduleContext
+    )
+  }, [scheduleMatch, scheduledTime, courtName, refereeId, schedulePolicy, scheduleContext])
+
+  const hasHardScheduleConflict = manualScheduleConflicts.some((c) => c.severity === 'error')
+
   const openScheduleModal = (m: Tables<'matches'>) => {
     setScheduleMatch(m)
     setCourtName(m.court_name ?? '')
     setScheduledTime(toLocalInputValue(m.scheduled_time))
     setMatchStatus((m.status ?? 'scheduled') as MatchStatus)
     setRefereeId(m.referee_id ?? '')
+    setOverrideConflict(false)
     setErrorMsg('')
+  }
+
+  const handleFindNearestSafeSlot = () => {
+    if (!scheduleMatch) return
+    const baseIso = scheduledTime
+      ? new Date(scheduledTime).toISOString()
+      : selectedTournament?.start_date
+        ? new Date(`${selectedTournament.start_date}T09:00:00`).toISOString()
+        : new Date().toISOString()
+    const targetCourt = courtName.trim() || tournamentTvCourts[0]?.label || 'Lapangan 1'
+    if (!courtName.trim()) setCourtName(targetCourt)
+
+    const safeIso = findNearestSafeTimeIso(
+      scheduleMatch,
+      baseIso,
+      targetCourt,
+      refereeId || null,
+      schedulePolicy,
+      scheduleContext
+    )
+    if (!safeIso) {
+      setErrorMsg('Tidak ditemukan slot aman dalam 12 jam ke depan pada lapangan ini.')
+      return
+    }
+    setScheduledTime(toLocalInputValue(safeIso))
+    setOverrideConflict(false)
+    setErrorMsg('')
+  }
+
+  const handleApplyAutoSchedule = async (
+    assignments: PlannedScheduleAssignment[],
+    usedPolicy: SchedulePolicy
+  ) => {
+    setBusy(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+    setSchedulePolicy(usedPolicy)
+
+    try {
+      let updated = 0
+      for (const item of assignments) {
+        const { error } = await supabase
+          .from('matches')
+          .update({
+            court_name: item.courtName,
+            scheduled_time: item.scheduledTimeIso,
+          })
+          .eq('id', item.matchId)
+        if (error) throw new Error(error.message)
+        updated++
+      }
+      setShowAutoScheduleModal(false)
+      setSuccessMsg(
+        `Berhasil menjadwalkan otomatis ${updated} pertandingan (durasi ${usedPolicy.matchDurationMinutes} mnt, jeda atlet min. ${usedPolicy.athleteRestMinutes} mnt).`
+      )
+      refresh()
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? `Gagal menyimpan jadwal massal: ${err.message}` : 'Gagal menyimpan jadwal massal.'
+      )
+    } finally {
+      setBusy(false)
+    }
   }
 
   const handleSaveSchedule = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!scheduleMatch) return
+
+    if (hasHardScheduleConflict && !overrideConflict) {
+      setErrorMsg(
+        'Jadwal memiliki bentrok lapangan atau kurang jeda istirahat atlet. Klik "Cari Slot Aman Terdekat" atau ubah jam/lapangan terlebih dahulu.'
+      )
+      return
+    }
+
     setBusy(true)
     setErrorMsg('')
 
@@ -901,6 +1025,15 @@ export default function ManageMatchesClient({
                   <>
                     <button
                       type="button"
+                      disabled={busy}
+                      onClick={() => setShowAutoScheduleModal(true)}
+                      className="rounded-lg bg-sky-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-sky-500 transition disabled:opacity-50"
+                    >
+                      🗓️ Jadwal Massal Otomatis
+                    </button>
+
+                    <button
+                      type="button"
                       disabled={exportingPdf}
                       onClick={() => void handleExportDrawPdf()}
                       className="rounded-lg bg-slate-700 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-slate-600 transition disabled:opacity-50"
@@ -968,14 +1101,55 @@ export default function ManageMatchesClient({
           </>
         )}
 
-        {/* Modal Atur Jadwal */}
+        {/* Modal Atur Jadwal dengan Proteksi Bentrok Lapangan & Jeda Istirahat Atlet */}
         {scheduleMatch && (
           <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-            <div className="bg-slate-800 rounded-xl max-w-md w-full p-6 border border-slate-700">
+            <div className="bg-slate-800 rounded-xl max-w-lg w-full p-6 border border-slate-700 max-h-[92vh] overflow-y-auto">
               <h2 className="text-lg font-bold mb-1">Atur Jadwal & Lapangan</h2>
               <p className="text-xs text-slate-400 mb-4">
                 {regName(scheduleMatch.player_1_reg_id)} vs {regName(scheduleMatch.player_2_reg_id)}
               </p>
+
+              {/* Pengaturan Acuan Proteksi Durasi & Jeda Atlet */}
+              <div className="mb-4 rounded-xl bg-slate-900/60 border border-slate-700 p-3 grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    Durasi / Laga (menit)
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={120}
+                    value={schedulePolicy.matchDurationMinutes}
+                    onChange={(e) =>
+                      setSchedulePolicy((p) => ({
+                        ...p,
+                        matchDurationMinutes: Math.max(10, Number(e.target.value) || 35),
+                      }))
+                    }
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    Jeda Istirahat Atlet (menit)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={schedulePolicy.athleteRestMinutes}
+                    onChange={(e) =>
+                      setSchedulePolicy((p) => ({
+                        ...p,
+                        athleteRestMinutes: Math.max(0, Number(e.target.value) || 0),
+                      }))
+                    }
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+              </div>
+
               <form onSubmit={handleSaveSchedule} className="space-y-4">
                 <div>
                   <label className="block text-xs text-slate-300 mb-1">Nama Lapangan</label>
@@ -983,7 +1157,10 @@ export default function ManageMatchesClient({
                     type="text"
                     list="tv-court-suggestions"
                     value={courtName}
-                    onChange={(e) => setCourtName(e.target.value)}
+                    onChange={(e) => {
+                      setCourtName(e.target.value)
+                      setOverrideConflict(false)
+                    }}
                     placeholder="Contoh: Lapangan 1"
                     className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
                   />
@@ -999,7 +1176,10 @@ export default function ManageMatchesClient({
                           <button
                             key={c.id}
                             type="button"
-                            onClick={() => setCourtName(c.label)}
+                            onClick={() => {
+                              setCourtName(c.label)
+                              setOverrideConflict(false)
+                            }}
                             className={`rounded-md px-2 py-0.5 text-[11px] font-semibold border transition ${
                               courtName.trim().toLowerCase() === c.label.toLowerCase()
                                 ? 'bg-indigo-600 text-white border-indigo-500'
@@ -1014,14 +1194,68 @@ export default function ManageMatchesClient({
                   )}
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1">Waktu Pertandingan</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs text-slate-300">Waktu Pertandingan</label>
+                    <button
+                      type="button"
+                      onClick={handleFindNearestSafeSlot}
+                      className="text-[11px] font-semibold text-indigo-400 hover:underline"
+                    >
+                      ✨ Cari Slot Aman Terdekat
+                    </button>
+                  </div>
                   <input
                     type="datetime-local"
                     value={scheduledTime}
-                    onChange={(e) => setScheduledTime(e.target.value)}
+                    onChange={(e) => {
+                      setScheduledTime(e.target.value)
+                      setOverrideConflict(false)
+                    }}
                     className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
                   />
                 </div>
+
+                {/* Panel Deteksi Bentrok Real-Time */}
+                {scheduledTime && manualScheduleConflicts.length === 0 && (
+                  <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-2.5 text-xs text-emerald-400">
+                    ✓ Jadwal aman: bebas bentrok lapangan ({schedulePolicy.matchDurationMinutes}{' '}
+                    mnt) & jeda istirahat atlet lintas kategori ({schedulePolicy.athleteRestMinutes}{' '}
+                    mnt) tercukupi.
+                  </div>
+                )}
+
+                {manualScheduleConflicts.length > 0 && (
+                  <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-bold text-red-400">
+                        ⚠️ Terdeteksi {manualScheduleConflicts.length} Bentrok Jadwal
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleFindNearestSafeSlot}
+                        className="rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
+                      >
+                        ✨ Geser ke Slot Aman
+                      </button>
+                    </div>
+                    <ul className="space-y-1 text-red-300 list-disc pl-4">
+                      {manualScheduleConflicts.map((c, idx) => (
+                        <li key={idx}>{c.message}</li>
+                      ))}
+                    </ul>
+                    {hasHardScheduleConflict && (
+                      <label className="flex items-center gap-2 pt-1.5 border-t border-red-500/20 text-[11px] text-amber-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={overrideConflict}
+                          onChange={(e) => setOverrideConflict(e.target.checked)}
+                        />
+                        <span>Tetap simpan paksa (abaikan proteksi bentrok ini)</span>
+                      </label>
+                    )}
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs text-slate-300 mb-1">Status</label>
                   <select
@@ -1059,7 +1293,7 @@ export default function ManageMatchesClient({
                   </button>
                   <button
                     type="submit"
-                    disabled={busy}
+                    disabled={busy || (hasHardScheduleConflict && !overrideConflict)}
                     className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                   >
                     Simpan Jadwal
@@ -1434,6 +1668,22 @@ export default function ManageMatchesClient({
               </div>
             </div>
           </div>
+        )}
+
+        {showAutoScheduleModal && selectedTournament && (
+          <AutoScheduleModal
+            tournament={selectedTournament}
+            selectedCategory={selectedCategory}
+            tournamentCategoryIds={tournamentCategoryIds}
+            availableCourtLabels={tournamentTvCourts.map((c) => c.label)}
+            defaultPolicy={schedulePolicy}
+            ctx={scheduleContext}
+            busy={busy}
+            onClose={() => setShowAutoScheduleModal(false)}
+            onApply={(assignments, usedPolicy) =>
+              void handleApplyAutoSchedule(assignments, usedPolicy)
+            }
+          />
         )}
 
         {showTvCodesModal && selectedTournament && (

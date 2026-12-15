@@ -11,7 +11,7 @@ import {
   TOURNAMENT_FORMAT_LABEL,
   registrationDisplayName,
 } from '@/utils/tournamentHelpers'
-import { resizeAndCropSquareImage } from '@/utils/imageUpload'
+import { prepareDocumentUpload, resizeAndCropSquareImage } from '@/utils/imageUpload'
 import BracketAndScheduleView from '@/components/BracketAndScheduleView'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 
@@ -20,37 +20,68 @@ type PortalTab = 'open' | 'my_regs' | 'athletes' | 'schedule'
 const REG_STATUS_STYLE: Record<RegistrationStatus, string> = {
   pending: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
   verified: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30',
+  returned: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
   rejected: 'bg-red-500/10 text-red-300 border-red-500/30',
 }
 
 async function fetchPortalBundle(supabase: ReturnType<typeof createClient>, userId: string) {
-  const [tourRes, catRes, athRes, myRegRes, tmRes, allRegRes, grpRes, gmRes, matchRes, profRes] =
-    await Promise.all([
-      supabase
-        .from('tournaments')
-        .select('*')
-        .in('status', ['registration', 'ongoing', 'completed'])
-        .order('start_date', { ascending: true }),
-      supabase.from('categories').select('*').order('name', { ascending: true }),
-      supabase.from('athletes').select('*').order('full_name', { ascending: true }),
-      supabase
-        .from('registrations')
-        .select('*')
-        .eq('submitted_by', userId)
-        .order('created_at', { ascending: false }),
-      supabase.from('team_members').select('*'),
-      supabase.from('registrations').select('*').eq('status', 'verified'),
-      supabase.from('groups').select('*').order('group_order', { ascending: true }),
-      supabase.from('group_members').select('*'),
-      supabase
-        .from('matches')
-        .select('*')
-        .order('round_number', { ascending: true })
-        .order('match_number', { ascending: true }),
-      supabase.from('profiles').select('club_name').eq('id', userId).maybeSingle(),
-    ])
+  const [
+    tourRes,
+    catRes,
+    athRes,
+    myRegRes,
+    tmRes,
+    allRegRes,
+    grpRes,
+    gmRes,
+    matchRes,
+    profRes,
+    settingsRes,
+  ] = await Promise.all([
+    supabase
+      .from('tournaments')
+      .select('*')
+      .in('status', ['registration', 'ongoing', 'completed'])
+      .order('start_date', { ascending: true }),
+    supabase.from('categories').select('*').order('name', { ascending: true }),
+    supabase.from('athletes').select('*').order('full_name', { ascending: true }),
+    supabase
+      .from('registrations')
+      .select('*')
+      .eq('submitted_by', userId)
+      .order('created_at', { ascending: false }),
+    supabase.from('team_members').select('*'),
+    supabase.from('registrations').select('*').eq('status', 'verified'),
+    supabase.from('groups').select('*').order('group_order', { ascending: true }),
+    supabase.from('group_members').select('*'),
+    supabase
+      .from('matches')
+      .select('*')
+      .order('round_number', { ascending: true })
+      .order('match_number', { ascending: true }),
+    supabase
+      .from('profiles')
+      .select(
+        'full_name, phone, club_name, club_pbsi_id, club_logo_url, account_status, account_verification_note'
+      )
+      .eq('id', userId)
+      .maybeSingle(),
+    supabase.from('app_settings').select('app_title, admin_whatsapp').eq('id', 1).maybeSingle(),
+  ])
 
-  return { tourRes, catRes, athRes, myRegRes, tmRes, allRegRes, grpRes, gmRes, matchRes, profRes }
+  return {
+    tourRes,
+    catRes,
+    athRes,
+    myRegRes,
+    tmRes,
+    allRegRes,
+    grpRes,
+    gmRes,
+    matchRes,
+    profRes,
+    settingsRes,
+  }
 }
 
 export default function SelfRegistrationPortal({
@@ -92,8 +123,20 @@ export default function SelfRegistrationPortal({
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
 
-  // Form Atlet / Profil
+  // Profil PB & Status Verifikasi Akun
   const [profileClubName, setProfileClubName] = useState('')
+  const [profileClubPbsiId, setProfileClubPbsiId] = useState('')
+  const [profileClubLogo, setProfileClubLogo] = useState('')
+  const [profileOfficialName, setProfileOfficialName] = useState('')
+  const [profilePhone, setProfilePhone] = useState('')
+  const [accountStatus, setAccountStatus] = useState<'pending' | 'approved' | 'rejected'>(
+    'approved'
+  )
+  const [accountNote, setAccountNote] = useState('')
+  const [adminWhatsapp, setAdminWhatsapp] = useState('')
+  const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
+
+  // Form Atlet & 5 Dokumen Persyaratan
   const [showAthleteModal, setShowAthleteModal] = useState(false)
   const [editingAthleteId, setEditingAthleteId] = useState<string | null>(null)
   const [athName, setAthName] = useState('')
@@ -107,7 +150,12 @@ export default function SelfRegistrationPortal({
   const [athKtpAddress, setAthKtpAddress] = useState('')
   const [athDomicileAddress, setAthDomicileAddress] = useState('')
   const [athPhotoUrl, setAthPhotoUrl] = useState('')
-  const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [athKtpPhotoUrl, setAthKtpPhotoUrl] = useState('')
+  const [athDomicileDocUrl, setAthDomicileDocUrl] = useState('')
+  const [athSkDocUrl, setAthSkDocUrl] = useState('')
+  const [athOtherDocUrl, setAthOtherDocUrl] = useState('')
+  const [athOtherDocLabel, setAthOtherDocLabel] = useState('')
+  const [uploadingField, setUploadingField] = useState<string | null>(null)
   const [athleteViewMode, setAthleteViewMode] = useState<'grid' | 'list'>('grid')
   const [athleteSearch, setAthleteSearch] = useState('')
   const [athleteGenderFilter, setAthleteGenderFilter] = useState<'all' | Gender>('all')
@@ -146,6 +194,19 @@ export default function SelfRegistrationPortal({
       setGroupMembers(res.gmRes.data ?? [])
       setMatches(res.matchRes.data ?? [])
       setProfileClubName(res.profRes.data?.club_name ?? '')
+      setProfileClubPbsiId(res.profRes.data?.club_pbsi_id ?? '')
+      setProfileClubLogo(res.profRes.data?.club_logo_url ?? '')
+      setProfileOfficialName(res.profRes.data?.full_name ?? '')
+      setProfilePhone(res.profRes.data?.phone ?? '')
+      const rawStatus = res.profRes.data?.account_status
+      setAccountStatus(
+        rawStatus === 'pending' || rawStatus === 'rejected' ? rawStatus : 'approved'
+      )
+      setAccountNote(res.profRes.data?.account_verification_note ?? '')
+      if (res.settingsRes.data) {
+        setAppTitle(res.settingsRes.data.app_title)
+        setAdminWhatsapp(res.settingsRes.data.admin_whatsapp ?? '')
+      }
       setScheduleCatId((prev) => prev || (cats[0]?.id ?? ''))
       setLoading(false)
     },
@@ -191,11 +252,22 @@ export default function SelfRegistrationPortal({
     [verifiedRegs]
   )
   const scheduleCategory = categoriesById.get(scheduleCatId)
+  const isAccountApproved = accountStatus === 'approved'
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut()
-    router.push('/login')
-    router.refresh()
+  const buildWaPanitiaHref = () => {
+    const lines = [
+      `Halo Panitia ${appTitle},`,
+      `Mohon bantuan verifikasi akun PB kami:`,
+      `• Nama PB: ${profileClubName || '-'}`,
+      `• ID PBSI PB: ${profileClubPbsiId || '-'}`,
+      `• Official / PJ: ${profileOfficialName || '-'}`,
+      `• Email: ${email}`,
+      `• No. WA: ${profilePhone || '-'}`,
+    ]
+    const text = encodeURIComponent(lines.join('\n'))
+    const digits = adminWhatsapp.replace(/[^\d+]/g, '').replace(/^\+/, '')
+    const normalized = digits.startsWith('0') ? `62${digits.slice(1)}` : digits
+    return normalized ? `https://wa.me/${normalized}?text=${text}` : `https://wa.me/?text=${text}`
   }
 
   const openAthleteForm = (existing?: Tables<'athletes'>) => {
@@ -208,14 +280,17 @@ export default function SelfRegistrationPortal({
       setAthGender(existing.gender)
       setAthBirthPlace(existing.birth_place ?? '')
       setAthBirthDate(existing.birth_date)
-      setAthClub(
-        role === 'club_admin' && profileClubName ? profileClubName : (existing.club_name ?? '')
-      )
+      setAthClub(role === 'club_admin' ? profileClubName || (existing.club_name ?? '') : (existing.club_name ?? ''))
       setAthPbsi(existing.pbsi_id ?? '')
       setAthNik(existing.nik ?? '')
       setAthKtpAddress(existing.ktp_address ?? '')
       setAthDomicileAddress(existing.domicile_address ?? '')
       setAthPhotoUrl(existing.photo_url ?? '')
+      setAthKtpPhotoUrl(existing.ktp_photo_url ?? '')
+      setAthDomicileDocUrl(existing.domicile_doc_url ?? '')
+      setAthSkDocUrl(existing.sk_doc_url ?? '')
+      setAthOtherDocUrl(existing.other_doc_url ?? '')
+      setAthOtherDocLabel(existing.other_doc_label ?? '')
     } else {
       setEditingAthleteId(null)
       setAthName('')
@@ -229,17 +304,22 @@ export default function SelfRegistrationPortal({
       setAthKtpAddress('')
       setAthDomicileAddress('')
       setAthPhotoUrl('')
+      setAthKtpPhotoUrl('')
+      setAthDomicileDocUrl('')
+      setAthSkDocUrl('')
+      setAthOtherDocUrl('')
+      setAthOtherDocLabel('')
     }
     setShowAthleteModal(true)
   }
 
   const handlePhotoUpload = async (file: File) => {
-    setUploadingPhoto(true)
+    setUploadingField('photo')
     setErrorMsg('')
 
     try {
       const processed = await resizeAndCropSquareImage(file, 512, 0.85)
-      const path = `${userId}/${crypto.randomUUID()}.webp`
+      const path = `${userId}/face-${crypto.randomUUID()}.webp`
       const { error: uploadErr } = await supabase.storage
         .from('athlete-photos')
         .upload(path, processed, { upsert: true, contentType: 'image/webp' })
@@ -253,7 +333,37 @@ export default function SelfRegistrationPortal({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memproses foto.')
     } finally {
-      setUploadingPhoto(false)
+      setUploadingField(null)
+    }
+  }
+
+  const handleDocumentUpload = async (
+    file: File,
+    field: 'ktp' | 'domicile' | 'sk' | 'other'
+  ) => {
+    setUploadingField(field)
+    setErrorMsg('')
+
+    try {
+      const { file: processed, ext, contentType } = await prepareDocumentUpload(file)
+      const path = `${userId}/doc-${field}-${crypto.randomUUID()}.${ext}`
+      const { error: uploadErr } = await supabase.storage
+        .from('athlete-photos')
+        .upload(path, processed, { upsert: true, contentType })
+
+      if (uploadErr) {
+        throw new Error(`Gagal mengunggah berkas: ${uploadErr.message}`)
+      }
+
+      const { data } = supabase.storage.from('athlete-photos').getPublicUrl(path)
+      if (field === 'ktp') setAthKtpPhotoUrl(data.publicUrl)
+      else if (field === 'domicile') setAthDomicileDocUrl(data.publicUrl)
+      else if (field === 'sk') setAthSkDocUrl(data.publicUrl)
+      else setAthOtherDocUrl(data.publicUrl)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memproses berkas.')
+    } finally {
+      setUploadingField(null)
     }
   }
 
@@ -283,6 +393,11 @@ export default function SelfRegistrationPortal({
       ktp_address: athKtpAddress.trim() || null,
       domicile_address: athDomicileAddress.trim() || null,
       photo_url: athPhotoUrl.trim() || null,
+      ktp_photo_url: athKtpPhotoUrl.trim() || null,
+      domicile_doc_url: athDomicileDocUrl.trim() || null,
+      sk_doc_url: athSkDocUrl.trim() || null,
+      other_doc_url: athOtherDocUrl.trim() || null,
+      other_doc_label: athOtherDocLabel.trim() || null,
     }
 
     const { error } = editingAthleteId
@@ -438,6 +553,22 @@ export default function SelfRegistrationPortal({
     }
   }
 
+  const handleResubmitReturned = async (regId: string) => {
+    setErrorMsg('')
+    setSuccessMsg('')
+    const { error } = await supabase
+      .from('registrations')
+      .update({ status: 'pending' })
+      .eq('id', regId)
+
+    if (error) {
+      setErrorMsg(`Gagal mengirim ulang pendaftaran: ${error.message}`)
+      return
+    }
+    setSuccessMsg('Pendaftaran dikirim ulang ke antrean verifikasi panitia!')
+    refresh()
+  }
+
   const handleCancelPending = (regId: string) => {
     setConfirmDialog({
       title: 'Batalkan Pendaftaran?',
@@ -457,16 +588,84 @@ export default function SelfRegistrationPortal({
   }
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white p-8">
+    <div className="min-h-screen bg-slate-900 text-white p-4 sm:p-8">
       <div className="max-w-6xl mx-auto">
-        <div className="mb-8 bg-slate-800 p-6 rounded-xl border border-slate-700">
-          <h1 className="text-2xl font-bold">
-            {role === 'club_admin' ? 'Dashboard Admin Klub' : 'Dashboard Atlet'}
-          </h1>
-          <p className="text-slate-400 text-sm mt-1">
-            Login sebagai: {email}
-          </p>
+        <div className="mb-6 bg-slate-800 p-6 rounded-xl border border-slate-700 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            {role === 'club_admin' && profileClubLogo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={profileClubLogo}
+                alt={profileClubName || 'Logo PB'}
+                className="w-14 h-14 rounded-xl object-cover bg-white border border-slate-600 shrink-0"
+              />
+            )}
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold">
+                {role === 'club_admin'
+                  ? profileClubName || 'Dashboard Admin PB'
+                  : 'Dashboard Atlet'}
+              </h1>
+              <p className="text-slate-400 text-xs sm:text-sm mt-0.5">
+                {role === 'club_admin' && profileOfficialName
+                  ? `Official: ${profileOfficialName} • `
+                  : ''}
+                {email}
+                {profileClubPbsiId ? ` • ID PBSI: ${profileClubPbsiId}` : ''}
+              </p>
+            </div>
+          </div>
+
+          {role === 'club_admin' && (
+            <span
+              className={`text-xs px-3 py-1 rounded-full font-semibold border ${
+                accountStatus === 'approved'
+                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                  : accountStatus === 'rejected'
+                    ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                    : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              }`}
+            >
+              {accountStatus === 'approved'
+                ? '✓ Akun PB Terverifikasi'
+                : accountStatus === 'rejected'
+                  ? '✕ Akun PB Ditolak'
+                  : '⏳ Menunggu Verifikasi Akun PB'}
+            </span>
+          )}
         </div>
+
+        {/* Banner Status Verifikasi Akun PB (jika belum disetujui) */}
+        {role === 'club_admin' && accountStatus !== 'approved' && (
+          <div
+            className={`mb-6 rounded-xl p-4 border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+              accountStatus === 'rejected'
+                ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+            }`}
+          >
+            <div className="space-y-1 text-xs sm:text-sm">
+              <p className="font-bold">
+                {accountStatus === 'rejected'
+                  ? 'Pendaftaran Akun PB Anda Ditolak / Perlu Perbaikan'
+                  : 'Akun PB Anda Sedang Menunggu Verifikasi & Validasi Panitia'}
+              </p>
+              <p className="text-xs opacity-90">
+                {accountStatus === 'rejected'
+                  ? accountNote || 'Silakan hubungi panitia untuk informasi lebih lanjut.'
+                  : 'Anda sudah dapat mulai melengkapi data atlet di tab "Atlet Klub", namun pendaftaran ke turnamen baru aktif setelah akun PB disetujui oleh Admin Turnamen / Super Admin.'}
+              </p>
+            </div>
+            <a
+              href={buildWaPanitiaHref()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 transition text-center"
+            >
+              📲 Konfirmasi WA Panitia
+            </a>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="mb-6 rounded-lg bg-red-500/10 p-3 text-sm text-red-400 border border-red-500/20">
@@ -582,16 +781,22 @@ export default function SelfRegistrationPortal({
                               </div>
                               <button
                                 type="button"
-                                disabled={teamBlockedForAthlete}
+                                disabled={teamBlockedForAthlete || !isAccountApproved}
                                 onClick={() => openRegisterModal(cat)}
                                 title={
-                                  teamBlockedForAthlete
-                                    ? 'Kategori beregu didaftarkan melalui Admin Klub'
-                                    : undefined
+                                  !isAccountApproved
+                                    ? 'Akun PB harus diverifikasi panitia terlebih dahulu'
+                                    : teamBlockedForAthlete
+                                      ? 'Kategori beregu didaftarkan melalui Admin Klub'
+                                      : undefined
                                 }
                                 className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 transition disabled:opacity-40"
                               >
-                                {teamBlockedForAthlete ? 'Khusus Klub' : 'Daftar'}
+                                {!isAccountApproved
+                                  ? 'Menunggu Verifikasi PB'
+                                  : teamBlockedForAthlete
+                                    ? 'Khusus Klub'
+                                    : 'Daftar'}
                               </button>
                             </div>
                           )
@@ -647,16 +852,31 @@ export default function SelfRegistrationPortal({
                               .join(', ') || '-'}
                           </p>
                         )}
-                        {status === 'rejected' && reg.rejection_reason && (
-                          <p className="text-red-400">
-                            ❌ <strong>Alasan Penolakan:</strong> {reg.rejection_reason}
-                          </p>
-                        )}
+                        {(status === 'rejected' || status === 'returned') &&
+                          reg.rejection_reason && (
+                            <p
+                              className={
+                                status === 'returned' ? 'text-orange-300 pt-1' : 'text-red-400 pt-1'
+                              }
+                            >
+                              {status === 'returned' ? '↩' : '❌'}{' '}
+                              <strong>Catatan Verifikator:</strong> {reg.rejection_reason}
+                            </p>
+                          )}
                       </div>
                     </div>
 
-                    {reg.source === 'self' && status === 'pending' && (
-                      <div className="flex justify-end border-t border-slate-700 pt-3">
+                    {reg.source === 'self' && (status === 'pending' || status === 'returned') && (
+                      <div className="flex flex-wrap justify-end gap-2 border-t border-slate-700 pt-3">
+                        {status === 'returned' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleResubmitReturned(reg.id)}
+                            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 transition"
+                          >
+                            🔄 Kirim Ulang Verifikasi
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => void handleCancelPending(reg.id)}
@@ -1035,59 +1255,252 @@ export default function SelfRegistrationPortal({
 
                 <div>
                   <label className="block text-xs text-slate-300 mb-1">
-                    Nama PB / Klub {role === 'club_admin' && profileClubName ? '(Otomatis dari Akun PB)' : ''}
+                    Nama PB / Klub{' '}
+                    {role === 'club_admin' ? '(Otomatis & Terkunci dari Akun PB)' : ''}
                   </label>
                   <input
                     type="text"
                     value={athClub}
                     onChange={(e) => setAthClub(e.target.value)}
-                    readOnly={role === 'club_admin' && Boolean(profileClubName)}
+                    readOnly={role === 'club_admin'}
+                    disabled={role === 'club_admin'}
                     placeholder="Contoh: PB Panua"
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white read-only:opacity-60"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white disabled:opacity-65 disabled:cursor-not-allowed"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1">Alamat Sesuai KTP</label>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Alamat Sesuai Identitas KTP
+                  </label>
                   <textarea
                     value={athKtpAddress}
                     onChange={(e) => setAthKtpAddress(e.target.value)}
                     rows={2}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-slate-300 mb-1">Alamat Domisili</label>
-                  <textarea
-                    value={athDomicileAddress}
-                    onChange={(e) => setAthDomicileAddress(e.target.value)}
-                    rows={2}
+                    placeholder="Alamat lengkap sesuai KTP"
                     className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs text-slate-300 mb-1">
-                    Foto Atlet (Otomatis Crop & Kompres)
+                    Alamat Domisili (Opsional)
                   </label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0]
-                      if (file) void handlePhotoUpload(file)
-                    }}
-                    className="w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+                  <textarea
+                    value={athDomicileAddress}
+                    onChange={(e) => setAthDomicileAddress(e.target.value)}
+                    rows={2}
+                    placeholder="Kosongkan jika sama dengan KTP"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
                   />
-                  {uploadingPhoto && (
-                    <p className="text-xs text-amber-300 mt-1">Mengunggah foto...</p>
-                  )}
-                  {athPhotoUrl && (
-                    <p className="text-xs text-emerald-400 mt-1 truncate">
-                      ✓ Foto tersimpan
+                </div>
+
+                {/* 5 Slot Upload Foto & Dokumen Persyaratan (Auto-Kompres) */}
+                <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-3">
+                  <div>
+                    <p className="text-xs font-bold text-indigo-300">
+                      📎 Upload Foto & Berkas Persyaratan
                     </p>
-                  )}
+                    <p className="text-[11px] text-slate-400">
+                      Semua foto/gambar otomatis dikompresi sistem agar ringan & hemat penyimpanan
+                      (format gambar atau PDF maks 3 MB).
+                    </p>
+                  </div>
+
+                  {/* 1. Foto Wajah */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/60 pb-2.5">
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        1. Foto Wajah (Terlihat Jelas)
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {athPhotoUrl ? '✓ Foto wajah tersimpan' : 'Belum diunggah'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {athPhotoUrl && (
+                        <a
+                          href={athPhotoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] text-indigo-400 hover:underline"
+                        >
+                          Lihat
+                        </a>
+                      )}
+                      <label className="cursor-pointer rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-500">
+                        {uploadingField === 'photo' ? 'Mengompres...' : 'Upload Foto'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={uploadingField !== null}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            if (file) void handlePhotoUpload(file)
+                            e.target.value = ''
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* 2. Foto KTP */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/60 pb-2.5">
+                    <div>
+                      <p className="text-xs font-semibold text-white">2. Foto KTP / Identitas</p>
+                      <p className="text-[11px] text-slate-400">
+                        {athKtpPhotoUrl ? '✓ Foto KTP tersimpan' : 'Belum diunggah'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {athKtpPhotoUrl && (
+                        <a
+                          href={athKtpPhotoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] text-indigo-400 hover:underline"
+                        >
+                          Lihat
+                        </a>
+                      )}
+                      <label className="cursor-pointer rounded-lg bg-slate-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-600">
+                        {uploadingField === 'ktp' ? 'Mengompres...' : 'Upload KTP'}
+                        <input
+                          type="file"
+                          accept="image/*,.pdf"
+                          disabled={uploadingField !== null}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            if (file) void handleDocumentUpload(file, 'ktp')
+                            e.target.value = ''
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* 3. Dokumen Domisili */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/60 pb-2.5">
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        3. Dokumen Domisili (Opsional)
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {athDomicileDocUrl ? '✓ Berkas domisili tersimpan' : 'Sesuai persyaratan'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {athDomicileDocUrl && (
+                        <a
+                          href={athDomicileDocUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] text-indigo-400 hover:underline"
+                        >
+                          Lihat
+                        </a>
+                      )}
+                      <label className="cursor-pointer rounded-lg bg-slate-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-600">
+                        {uploadingField === 'domicile' ? 'Mengompres...' : 'Upload'}
+                        <input
+                          type="file"
+                          accept="image/*,.pdf"
+                          disabled={uploadingField !== null}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            if (file) void handleDocumentUpload(file, 'domicile')
+                            e.target.value = ''
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* 4. Dokumen SK */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/60 pb-2.5">
+                    <div>
+                      <p className="text-xs font-semibold text-white">4. Dokumen SK (Opsional)</p>
+                      <p className="text-[11px] text-slate-400">
+                        {athSkDocUrl ? '✓ Berkas SK tersimpan' : 'Sesuai persyaratan'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {athSkDocUrl && (
+                        <a
+                          href={athSkDocUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] text-indigo-400 hover:underline"
+                        >
+                          Lihat
+                        </a>
+                      )}
+                      <label className="cursor-pointer rounded-lg bg-slate-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-600">
+                        {uploadingField === 'sk' ? 'Mengompres...' : 'Upload'}
+                        <input
+                          type="file"
+                          accept="image/*,.pdf"
+                          disabled={uploadingField !== null}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            if (file) void handleDocumentUpload(file, 'sk')
+                            e.target.value = ''
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* 5. Dokumen Lain */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-white">
+                          5. Dokumen Lain (Opsional)
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {athOtherDocUrl ? '✓ Dokumen tambahan tersimpan' : 'Mis. KK / Akta Lahir'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {athOtherDocUrl && (
+                          <a
+                            href={athOtherDocUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] text-indigo-400 hover:underline"
+                          >
+                            Lihat
+                          </a>
+                        )}
+                        <label className="cursor-pointer rounded-lg bg-slate-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-600">
+                          {uploadingField === 'other' ? 'Mengompres...' : 'Upload'}
+                          <input
+                            type="file"
+                            accept="image/*,.pdf"
+                            disabled={uploadingField !== null}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0]
+                              if (file) void handleDocumentUpload(file, 'other')
+                              e.target.value = ''
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={athOtherDocLabel}
+                      onChange={(e) => setAthOtherDocLabel(e.target.value)}
+                      placeholder="Nama dokumen lain (mis. Kartu Keluarga / Akta Lahir)"
+                      className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-white"
+                    />
+                  </div>
                 </div>
 
                 <div className="flex justify-end gap-3 pt-3">
@@ -1100,7 +1513,7 @@ export default function SelfRegistrationPortal({
                   </button>
                   <button
                     type="submit"
-                    disabled={submitting || uploadingPhoto}
+                    disabled={submitting || uploadingField !== null}
                     className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 transition disabled:opacity-50"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
@@ -1290,6 +1703,57 @@ export default function SelfRegistrationPortal({
                 <p>
                   <strong>Alamat Domisili:</strong> {detailAthlete.domicile_address || '-'}
                 </p>
+                <div className="pt-2 border-t border-slate-700/70 space-y-1.5">
+                  <p className="font-bold text-indigo-300">Berkas Persyaratan:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {detailAthlete.ktp_photo_url && (
+                      <a
+                        href={detailAthlete.ktp_photo_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg bg-slate-800 border border-slate-600 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:underline"
+                      >
+                        🪪 Foto KTP
+                      </a>
+                    )}
+                    {detailAthlete.domicile_doc_url && (
+                      <a
+                        href={detailAthlete.domicile_doc_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg bg-slate-800 border border-slate-600 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:underline"
+                      >
+                        📄 Domisili
+                      </a>
+                    )}
+                    {detailAthlete.sk_doc_url && (
+                      <a
+                        href={detailAthlete.sk_doc_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg bg-slate-800 border border-slate-600 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:underline"
+                      >
+                        📜 Dokumen SK
+                      </a>
+                    )}
+                    {detailAthlete.other_doc_url && (
+                      <a
+                        href={detailAthlete.other_doc_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg bg-slate-800 border border-slate-600 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:underline"
+                      >
+                        📎 {detailAthlete.other_doc_label || 'Dokumen Lain'}
+                      </a>
+                    )}
+                    {!detailAthlete.ktp_photo_url &&
+                      !detailAthlete.domicile_doc_url &&
+                      !detailAthlete.sk_doc_url &&
+                      !detailAthlete.other_doc_url && (
+                        <span className="text-slate-500">Belum ada berkas tambahan.</span>
+                      )}
+                  </div>
+                </div>
               </div>
 
               <div className="flex justify-end gap-2">

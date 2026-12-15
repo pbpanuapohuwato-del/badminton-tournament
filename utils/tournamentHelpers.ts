@@ -29,6 +29,7 @@ export const TOURNAMENT_STATUS_LABEL: Record<TournamentStatus, string> = {
 export const REGISTRATION_STATUS_LABEL: Record<RegistrationStatus, string> = {
   pending: 'Menunggu Verifikasi',
   verified: 'Terverifikasi',
+  returned: 'Dikembalikan (Revisi)',
   rejected: 'Ditolak',
 }
 

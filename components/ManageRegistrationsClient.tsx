@@ -13,8 +13,22 @@ import {
 } from '@/utils/tournamentHelpers'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 
-type AdminTab = 'verified' | 'queue'
-type QueueFilter = 'pending' | 'rejected'
+type AdminTab = 'verified' | 'queue' | 'pb_accounts'
+type QueueFilter = 'pending' | 'returned' | 'rejected'
+
+type PbAccountRow = {
+  id: string
+  email: string | null
+  full_name: string
+  phone: string | null
+  club_name: string | null
+  club_pbsi_id: string | null
+  club_logo_url: string | null
+  avatar_url: string | null
+  account_status: string
+  account_verification_note: string | null
+  created_at: string
+}
 
 type QuickAthleteDraft = {
   mode: 'existing' | 'new'
@@ -68,7 +82,7 @@ async function fetchRegistrationBundle(
   userId: string,
   isSuperAdmin: boolean
 ) {
-  const [tourRaw, taRes, catRes, regRes, athRes, tmRes] = await Promise.all([
+  const [tourRaw, taRes, catRes, regRes, athRes, tmRes, pbRes] = await Promise.all([
     supabase.from('tournaments').select('*').order('start_date', { ascending: true }),
     isSuperAdmin
       ? Promise.resolve({ data: [] as Tables<'tournament_admins'>[], error: null })
@@ -77,6 +91,7 @@ async function fetchRegistrationBundle(
     supabase.from('registrations').select('*').order('created_at', { ascending: false }),
     supabase.from('athletes').select('*').order('full_name', { ascending: true }),
     supabase.from('team_members').select('*'),
+    supabase.rpc('admin_list_pb_accounts'),
   ])
 
   const assignedIds = new Set((taRes.data ?? []).map((a) => a.tournament_id))
@@ -90,6 +105,7 @@ async function fetchRegistrationBundle(
     regRes,
     athRes,
     tmRes,
+    pbRes,
   }
 }
 
@@ -107,6 +123,11 @@ export default function ManageRegistrationsClient({
   const [registrations, setRegistrations] = useState<Tables<'registrations'>[]>([])
   const [athletes, setAthletes] = useState<Tables<'athletes'>[]>([])
   const [teamMembers, setTeamMembers] = useState<Tables<'team_members'>[]>([])
+  const [pbAccounts, setPbAccounts] = useState<PbAccountRow[]>([])
+  const [pbFilter, setPbFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending')
+  const [pbSearch, setPbSearch] = useState('')
+  const [pbRejectTarget, setPbRejectTarget] = useState<PbAccountRow | null>(null)
+  const [pbRejectNote, setPbRejectNote] = useState('')
 
   const [activeTab, setActiveTab] = useState<AdminTab>('verified')
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('pending')
@@ -131,9 +152,11 @@ export default function ManageRegistrationsClient({
   const [quickMemberPbsi, setQuickMemberPbsi] = useState('')
   const [quickMemberNik, setQuickMemberNik] = useState('')
 
-  // Modal Tolak Pendaftaran Mandiri
+  // Modal Kembalikan / Tolak Pendaftaran Mandiri dengan Catatan Verifikator
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null)
+  const [rejectAction, setRejectAction] = useState<'returned' | 'rejected'>('rejected')
   const [rejectionReason, setRejectionReason] = useState('')
+  const [inspectReg, setInspectReg] = useState<Tables<'registrations'> | null>(null)
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null)
 
   // Modal Import Excel (khusus Super Admin)
@@ -172,6 +195,7 @@ export default function ManageRegistrationsClient({
       setRegistrations(regs)
       setAthletes(res.athRes.data ?? [])
       setTeamMembers(res.tmRes.data ?? [])
+      setPbAccounts((res.pbRes.data ?? []) as PbAccountRow[])
       setCategoryId((prev) => prev || (cats[0]?.id ?? ''))
       setLoading(false)
     },
@@ -220,6 +244,26 @@ export default function ManageRegistrationsClient({
         .length,
     [registrations]
   )
+
+  const pendingPbCount = useMemo(
+    () => pbAccounts.filter((p) => p.account_status === 'pending').length,
+    [pbAccounts]
+  )
+
+  const filteredPbAccounts = useMemo(() => {
+    const q = pbSearch.trim().toLowerCase()
+    return pbAccounts.filter((p) => {
+      if (pbFilter !== 'all' && p.account_status !== pbFilter) return false
+      if (!q) return true
+      return (
+        (p.club_name ?? '').toLowerCase().includes(q) ||
+        p.full_name.toLowerCase().includes(q) ||
+        (p.email ?? '').toLowerCase().includes(q) ||
+        (p.phone ?? '').toLowerCase().includes(q) ||
+        (p.club_pbsi_id ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [pbAccounts, pbFilter, pbSearch])
 
   const selectedModalCategory = categoriesById.get(categoryId)
 
@@ -426,24 +470,79 @@ export default function ManageRegistrationsClient({
     setSubmitting(true)
     setErrorMsg('')
 
+    const defaultMsg =
+      rejectAction === 'returned'
+        ? 'Berkas dikembalikan untuk diperbaiki oleh PB.'
+        : 'Ditolak oleh panitia.'
+
     const { error } = await supabase
       .from('registrations')
       .update({
-        status: 'rejected',
-        rejection_reason: rejectionReason.trim() || 'Ditolak oleh panitia.',
+        status: rejectAction,
+        rejection_reason: rejectionReason.trim() || defaultMsg,
       })
       .eq('id', rejectTargetId)
 
     setSubmitting(false)
 
     if (error) {
-      setErrorMsg(`Gagal menolak pendaftaran: ${error.message}`)
+      setErrorMsg(`Gagal memperbarui status pendaftaran: ${error.message}`)
       return
     }
 
     setRejectTargetId(null)
     setRejectionReason('')
-    setSuccessMsg('Pendaftaran mandiri ditandai ditolak.')
+    setSuccessMsg(
+      rejectAction === 'returned'
+        ? 'Pendaftaran dikembalikan ke PB beserta catatan verifikator untuk diperbaiki.'
+        : 'Pendaftaran ditandai ditolak beserta catatan verifikator.'
+    )
+    refresh()
+  }
+
+  const handleApprovePbAccount = async (pb: PbAccountRow) => {
+    setErrorMsg('')
+    setSuccessMsg('')
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        account_status: 'approved',
+        account_verification_note: null,
+      })
+      .eq('id', pb.id)
+
+    if (error) {
+      setErrorMsg(`Gagal menyetujui akun PB: ${error.message}`)
+      return
+    }
+    setSuccessMsg(`Akun ${pb.club_name || pb.full_name} berhasil diverifikasi dan diaktifkan!`)
+    refresh()
+  }
+
+  const handleRejectPbSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!pbRejectTarget) return
+    setSubmitting(true)
+    setErrorMsg('')
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        account_status: 'rejected',
+        account_verification_note:
+          pbRejectNote.trim() || 'Pendaftaran akun PB ditolak oleh panitia.',
+      })
+      .eq('id', pbRejectTarget.id)
+
+    setSubmitting(false)
+
+    if (error) {
+      setErrorMsg(`Gagal menolak akun PB: ${error.message}`)
+      return
+    }
+    setPbRejectTarget(null)
+    setPbRejectNote('')
+    setSuccessMsg('Akun PB ditandai ditolak beserta catatan verifikator.')
     refresh()
   }
 
@@ -880,7 +979,7 @@ export default function ManageRegistrationsClient({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('verified')}
@@ -901,43 +1000,212 @@ export default function ManageRegistrationsClient({
                   : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
               }`}
             >
-              <span>Antrean Verifikasi Mandiri</span>
+              <span>Antrean Verifikasi Peserta</span>
               {pendingQueueCount > 0 && (
                 <span className="rounded-full bg-amber-500 text-slate-950 px-2 py-0.5 text-xs font-bold">
                   {pendingQueueCount}
                 </span>
               )}
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('pb_accounts')}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition flex items-center gap-2 ${
+                activeTab === 'pb_accounts'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
+              }`}
+            >
+              <span>🏢 Verifikasi Akun PB</span>
+              {pendingPbCount > 0 && (
+                <span className="rounded-full bg-amber-500 text-slate-950 px-2 py-0.5 text-xs font-bold">
+                  {pendingPbCount}
+                </span>
+              )}
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {activeTab === 'queue' && (
+          {activeTab !== 'pb_accounts' ? (
+            <div className="flex flex-wrap items-center gap-3">
+              {activeTab === 'queue' && (
+                <select
+                  value={queueFilter}
+                  onChange={(e) => setQueueFilter(e.target.value as QueueFilter)}
+                  className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="pending">Menunggu Verifikasi</option>
+                  <option value="returned">Dikembalikan (Revisi)</option>
+                  <option value="rejected">Riwayat Ditolak</option>
+                </select>
+              )}
+
               <select
-                value={queueFilter}
-                onChange={(e) => setQueueFilter(e.target.value as QueueFilter)}
+                value={filterCategoryId}
+                onChange={(e) => setFilterCategoryId(e.target.value)}
                 className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
               >
-                <option value="pending">Menunggu Verifikasi</option>
-                <option value="rejected">Riwayat Ditolak</option>
+                <option value="all">Semua Kategori</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} — {tournamentsById.get(c.tournament_id)?.title ?? '-'}
+                  </option>
+                ))}
               </select>
-            )}
-
-            <select
-              value={filterCategoryId}
-              onChange={(e) => setFilterCategoryId(e.target.value)}
-              className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
-            >
-              <option value="all">Semua Kategori</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} — {tournamentsById.get(c.tournament_id)?.title ?? '-'}
-                </option>
-              ))}
-            </select>
-          </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={pbSearch}
+                onChange={(e) => setPbSearch(e.target.value)}
+                placeholder="Cari PB / Official / WA..."
+                className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white"
+              />
+              <select
+                value={pbFilter}
+                onChange={(e) =>
+                  setPbFilter(e.target.value as 'all' | 'pending' | 'approved' | 'rejected')
+                }
+                className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white"
+              >
+                <option value="pending">Menunggu Verifikasi ({pendingPbCount})</option>
+                <option value="approved">Disetujui</option>
+                <option value="rejected">Ditolak</option>
+                <option value="all">Semua Akun PB ({pbAccounts.length})</option>
+              </select>
+            </div>
+          )}
         </div>
 
-        {categories.length === 0 && !loading ? (
+        {activeTab === 'pb_accounts' ? (
+          loading ? (
+            <p className="text-center text-slate-400 py-10">Memuat data akun PB...</p>
+          ) : filteredPbAccounts.length === 0 ? (
+            <div className="text-center bg-slate-800 p-10 rounded-xl border border-slate-700 text-slate-400">
+              Tidak ada akun PB pada filter ini.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {filteredPbAccounts.map((pb) => {
+                const digits = (pb.phone ?? '').replace(/[^\d+]/g, '').replace(/^\+/, '')
+                const waPhone = digits.startsWith('0') ? `62${digits.slice(1)}` : digits
+                return (
+                  <div
+                    key={pb.id}
+                    className="bg-slate-800 p-5 rounded-xl border border-slate-700 flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {pb.club_logo_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={pb.club_logo_url}
+                              alt={pb.club_name || 'Logo PB'}
+                              className="w-12 h-12 rounded-xl object-cover bg-white border border-slate-600 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-12 h-12 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-sm font-bold text-indigo-300 shrink-0">
+                              PB
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <h3 className="text-base font-bold text-white truncate">
+                              {pb.club_name || '(Nama PB belum diisi)'}
+                            </h3>
+                            <p className="text-xs text-slate-400 truncate">
+                              ID PBSI: {pb.club_pbsi_id || '-'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`shrink-0 text-[11px] px-2.5 py-0.5 rounded-full font-semibold border ${
+                            pb.account_status === 'approved'
+                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                              : pb.account_status === 'rejected'
+                                ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                                : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                          }`}
+                        >
+                          {pb.account_status === 'approved'
+                            ? 'Disetujui'
+                            : pb.account_status === 'rejected'
+                              ? 'Ditolak'
+                              : 'Menunggu'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3 bg-slate-900/50 p-3 rounded-lg border border-slate-700/60 text-xs">
+                        {pb.avatar_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={pb.avatar_url}
+                            alt={pb.full_name}
+                            className="w-10 h-10 rounded-full object-cover border border-slate-600 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center text-xs font-bold text-white shrink-0">
+                            {pb.full_name.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0 space-y-0.5 text-slate-300">
+                          <p className="font-semibold text-white truncate">
+                            Official: {pb.full_name}
+                          </p>
+                          <p className="truncate">Email: {pb.email || '-'}</p>
+                          <p>
+                            WA / HP: {pb.phone || '-'}{' '}
+                            {waPhone && (
+                              <a
+                                href={`https://wa.me/${waPhone}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-emerald-400 hover:underline ml-1"
+                              >
+                                (Chat WA)
+                              </a>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      {pb.account_verification_note && (
+                        <p className="text-xs text-red-400">
+                          📝 <strong>Catatan Verifikator:</strong> {pb.account_verification_note}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap justify-end gap-2 border-t border-slate-700 pt-3">
+                      {pb.account_status !== 'approved' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleApprovePbAccount(pb)}
+                          className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 transition"
+                        >
+                          ✓ Setujui Akun PB
+                        </button>
+                      )}
+                      {pb.account_status !== 'rejected' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPbRejectTarget(pb)
+                            setPbRejectNote(pb.account_verification_note ?? '')
+                          }}
+                          className="rounded-lg bg-red-600/15 border border-red-500/30 px-3.5 py-1.5 text-xs font-semibold text-red-400 hover:bg-red-600/25 transition"
+                        >
+                          ✕ Tolak Akun PB
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )
+        ) : categories.length === 0 && !loading ? (
           <div className="text-center bg-slate-800 p-10 rounded-xl border border-slate-700 text-slate-400">
             Buat kategori pertandingan terlebih dahulu sebelum mendaftarkan peserta.
           </div>
@@ -949,7 +1217,9 @@ export default function ManageRegistrationsClient({
               ? 'Belum ada peserta sah di filter ini.'
               : queueFilter === 'pending'
                 ? 'Tidak ada pendaftaran mandiri yang menunggu verifikasi.'
-                : 'Tidak ada pendaftaran yang ditolak.'}
+                : queueFilter === 'returned'
+                  ? 'Tidak ada pendaftaran yang sedang dikembalikan untuk revisi.'
+                  : 'Tidak ada pendaftaran yang ditolak.'}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1020,49 +1290,80 @@ export default function ManageRegistrationsClient({
                         </>
                       )}
 
-                      {reg.status === 'rejected' && reg.rejection_reason && (
-                        <p className="text-red-400 pt-1">
-                          ❌ <strong>Alasan Penolakan:</strong> {reg.rejection_reason}
-                        </p>
-                      )}
+                      {(reg.status === 'rejected' || reg.status === 'returned') &&
+                        reg.rejection_reason && (
+                          <p
+                            className={
+                              reg.status === 'returned'
+                                ? 'text-orange-300 pt-1'
+                                : 'text-red-400 pt-1'
+                            }
+                          >
+                            {reg.status === 'returned' ? '↩' : '❌'}{' '}
+                            <strong>Catatan Verifikator:</strong> {reg.rejection_reason}
+                          </p>
+                        )}
                     </div>
                   </div>
 
                   <div className="flex flex-wrap justify-between items-center gap-2 border-t border-slate-700 pt-4">
-                    <button
-                      type="button"
-                      onClick={() => void handleTogglePayment(reg)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold border transition ${
-                        reg.payment_status === 'paid'
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
-                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-700'
-                      }`}
-                    >
-                      💳 {PAYMENT_STATUS_LABEL[reg.payment_status ?? 'unpaid']}
-                    </button>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleTogglePayment(reg)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold border transition ${
+                          reg.payment_status === 'paid'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-700'
+                        }`}
+                      >
+                        💳 {PAYMENT_STATUS_LABEL[reg.payment_status ?? 'unpaid']}
+                      </button>
 
-                    <div className="flex gap-2">
-                      {activeTab === 'queue' && (reg.status ?? 'pending') === 'pending' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => void handleApprove(reg.id)}
-                            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 transition"
-                          >
-                            Setujui
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRejectTargetId(reg.id)
-                              setRejectionReason('')
-                            }}
-                            className="rounded-lg bg-amber-600/20 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-600/30 transition border border-amber-500/30"
-                          >
-                            Tolak
-                          </button>
-                        </>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setInspectReg(reg)}
+                        className="rounded-lg bg-indigo-600/15 border border-indigo-500/30 px-2.5 py-1.5 text-xs font-semibold text-indigo-300 hover:bg-indigo-600/25 transition"
+                      >
+                        📄 Cek Berkas
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeTab === 'queue' &&
+                        ((reg.status ?? 'pending') === 'pending' || reg.status === 'returned') && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void handleApprove(reg.id)}
+                              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 transition"
+                            >
+                              ✓ Setujui
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRejectTargetId(reg.id)
+                                setRejectAction('returned')
+                                setRejectionReason(reg.rejection_reason ?? '')
+                              }}
+                              className="rounded-lg bg-orange-500/15 px-3 py-1.5 text-xs font-semibold text-orange-300 hover:bg-orange-500/25 transition border border-orange-500/30"
+                            >
+                              ↩ Kembalikan
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRejectTargetId(reg.id)
+                                setRejectAction('rejected')
+                                setRejectionReason(reg.rejection_reason ?? '')
+                              }}
+                              className="rounded-lg bg-red-600/15 px-3 py-1.5 text-xs font-semibold text-red-400 hover:bg-red-600/25 transition border border-red-500/30"
+                            >
+                              ✕ Tolak
+                            </button>
+                          </>
+                        )}
 
                       <button
                         type="button"
@@ -1264,21 +1565,37 @@ export default function ManageRegistrationsClient({
           </div>
         )}
 
+        {/* Modal Pesan / Catatan Verifikator (Kembalikan atau Tolak Pendaftaran Peserta) */}
         {rejectTargetId && (
           <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-            <div className="bg-slate-800 rounded-xl max-w-md w-full p-6 border border-slate-700">
-              <h2 className="text-lg font-bold mb-2">Tolak Pendaftaran Mandiri</h2>
+            <div className="bg-slate-800 rounded-xl max-w-md w-full p-6 border border-slate-700 space-y-4">
+              <div>
+                <h2 className="text-lg font-bold">
+                  {rejectAction === 'returned'
+                    ? 'Kembalikan Pendaftaran untuk Revisi'
+                    : 'Tolak Pendaftaran Peserta'}
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {rejectAction === 'returned'
+                    ? 'PB akan melihat catatan ini, memperbaiki berkas/data atlet, lalu mengirim ulang untuk verifikasi.'
+                    : 'Tuliskan alasan penolakan yang jelas agar PB memahami keputusan verifikator.'}
+                </p>
+              </div>
               <form onSubmit={handleRejectSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Alasan Penolakan
+                    Pesan / Catatan Verifikator *
                   </label>
                   <textarea
                     value={rejectionReason}
                     onChange={(e) => setRejectionReason(e.target.value)}
                     required
                     rows={3}
-                    placeholder="Contoh: Usia melebihi batas kategori / data belum lengkap"
+                    placeholder={
+                      rejectAction === 'returned'
+                        ? 'Contoh: Foto KTP Pemain 2 kurang jelas, mohon unggah ulang foto KTP dan dokumen domisili.'
+                        : 'Contoh: Usia pemain melewati batas kategori / tidak memenuhi syarat domisili.'
+                    }
                     className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
@@ -1293,12 +1610,236 @@ export default function ManageRegistrationsClient({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 transition disabled:opacity-50"
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold text-white transition disabled:opacity-50 ${
+                      rejectAction === 'returned'
+                        ? 'bg-orange-600 hover:bg-orange-500'
+                        : 'bg-red-600 hover:bg-red-500'
+                    }`}
                   >
-                    {submitting ? 'Menolak...' : 'Tolak Pendaftaran'}
+                    {submitting
+                      ? 'Menyimpan...'
+                      : rejectAction === 'returned'
+                        ? '↩ Kembalikan ke PB'
+                        : '✕ Tolak Pendaftaran'}
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Modal Tolak Akun PB */}
+        {pbRejectTarget && (
+          <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+            <div className="bg-slate-800 rounded-xl max-w-md w-full p-6 border border-slate-700 space-y-4">
+              <div>
+                <h2 className="text-lg font-bold">Tolak Akun PB</h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {pbRejectTarget.club_name || pbRejectTarget.full_name}
+                </p>
+              </div>
+              <form onSubmit={handleRejectPbSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Pesan / Catatan Verifikator *
+                  </label>
+                  <textarea
+                    value={pbRejectNote}
+                    onChange={(e) => setPbRejectNote(e.target.value)}
+                    required
+                    rows={3}
+                    placeholder="Contoh: Nomor WhatsApp tidak dapat dihubungi / data PB belum valid."
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPbRejectTarget(null)}
+                    className="rounded-lg bg-slate-700 px-4 py-2 text-xs font-semibold text-slate-300"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                  >
+                    {submitting ? 'Menyimpan...' : 'Tolak Akun PB'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Modal Cek Berkas & Identitas Atlet Verifikator */}
+        {inspectReg && (
+          <div
+            onClick={() => setInspectReg(null)}
+            className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-slate-800 rounded-2xl max-w-2xl w-full p-6 border border-slate-700 max-h-[90vh] overflow-y-auto space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold text-white">Periksa Data & Berkas Atlet</h2>
+                  <p className="text-xs text-indigo-300 mt-0.5">
+                    {categoriesById.get(inspectReg.category_id)?.name ?? '-'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectReg(null)}
+                  className="rounded-lg bg-slate-700 px-3 py-1 text-xs font-semibold text-white"
+                >
+                  Tutup ✕
+                </button>
+              </div>
+
+              {(() => {
+                const cat = categoriesById.get(inspectReg.category_id)
+                const list: Tables<'athletes'>[] = []
+                if (cat?.type === 'team') {
+                  const tms = teamMembersByRegId.get(inspectReg.id) ?? []
+                  for (const tm of tms) {
+                    const a = athletesById.get(tm.athlete_id)
+                    if (a) list.push(a)
+                  }
+                } else {
+                  const a1 = inspectReg.athlete_1_id
+                    ? athletesById.get(inspectReg.athlete_1_id)
+                    : undefined
+                  const a2 = inspectReg.athlete_2_id
+                    ? athletesById.get(inspectReg.athlete_2_id)
+                    : undefined
+                  if (a1) list.push(a1)
+                  if (a2) list.push(a2)
+                }
+
+                if (list.length === 0) {
+                  return (
+                    <p className="text-xs text-slate-400">
+                      Tidak ada profil atlet tertaut pada pendaftaran ini.
+                    </p>
+                  )
+                }
+
+                return (
+                  <div className="space-y-4">
+                    {list.map((ath, idx) => (
+                      <div
+                        key={ath.id}
+                        className="rounded-xl bg-slate-900/60 border border-slate-700 p-4 space-y-3"
+                      >
+                        <div className="flex items-center gap-3">
+                          {ath.photo_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={ath.photo_url}
+                              alt={ath.full_name}
+                              className="w-14 h-14 rounded-full object-cover border-2 border-indigo-500/40 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-14 h-14 rounded-full bg-slate-700 flex items-center justify-center text-base font-bold text-white shrink-0">
+                              {ath.full_name.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          <div>
+                            <p className="text-sm font-bold text-white">
+                              Pemain {idx + 1}: {ath.full_name}
+                              {ath.nickname ? ` (${ath.nickname})` : ''}
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              PB: {ath.club_name || '-'} •{' '}
+                              {ath.gender === 'M' ? 'Putra (M)' : 'Putri (F)'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-300">
+                          <p>
+                            <strong>ID PBSI:</strong> {ath.pbsi_id || '-'}
+                          </p>
+                          <p>
+                            <strong>NIK:</strong> {ath.nik || '-'}
+                          </p>
+                          <p>
+                            <strong>TTL:</strong> {ath.birth_place || '-'}, {ath.birth_date}
+                          </p>
+                          <p>
+                            <strong>Alamat KTP:</strong> {ath.ktp_address || '-'}
+                          </p>
+                          {ath.domicile_address && (
+                            <p className="sm:col-span-2">
+                              <strong>Alamat Domisili:</strong> {ath.domicile_address}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-700/70">
+                          {ath.photo_url && (
+                            <a
+                              href={ath.photo_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-lg bg-indigo-600/20 border border-indigo-500/30 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:underline"
+                            >
+                              🧑 Foto Wajah
+                            </a>
+                          )}
+                          {ath.ktp_photo_url ? (
+                            <a
+                              href={ath.ktp_photo_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-lg bg-emerald-600/20 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 hover:underline"
+                            >
+                              🪪 Foto KTP
+                            </a>
+                          ) : (
+                            <span className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] text-slate-500">
+                              Foto KTP belum diunggah
+                            </span>
+                          )}
+                          {ath.domicile_doc_url && (
+                            <a
+                              href={ath.domicile_doc_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-lg bg-sky-600/20 border border-sky-500/30 px-2.5 py-1 text-[11px] font-semibold text-sky-300 hover:underline"
+                            >
+                              📄 Dokumen Domisili
+                            </a>
+                          )}
+                          {ath.sk_doc_url && (
+                            <a
+                              href={ath.sk_doc_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-lg bg-amber-600/20 border border-amber-500/30 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:underline"
+                            >
+                              📜 Dokumen SK
+                            </a>
+                          )}
+                          {ath.other_doc_url && (
+                            <a
+                              href={ath.other_doc_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-lg bg-purple-600/20 border border-purple-500/30 px-2.5 py-1 text-[11px] font-semibold text-purple-300 hover:underline"
+                            >
+                              📎 {ath.other_doc_label || 'Dokumen Lain'}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              })()}
             </div>
           </div>
         )}

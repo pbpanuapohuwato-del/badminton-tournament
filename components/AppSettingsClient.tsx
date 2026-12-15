@@ -12,6 +12,7 @@ async function fetchAppSettings(supabase: ReturnType<typeof createClient>) {
 export default function AppSettingsClient() {
   const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
   const [logoUrl, setLogoUrl] = useState('')
+  const [adminWhatsapp, setAdminWhatsapp] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -25,6 +26,7 @@ export default function AppSettingsClient() {
     if (res.data) {
       setAppTitle(res.data.app_title)
       setLogoUrl(res.data.logo_url ?? '')
+      setAdminWhatsapp(res.data.admin_whatsapp ?? '')
     }
     setLoading(false)
   }, [])
@@ -77,6 +79,7 @@ export default function AppSettingsClient() {
         id: 1,
         app_title: appTitle.trim() || 'BADMINTON PLANNER - PBSI POHUWATO',
         logo_url: logoUrl.trim() || null,
+        admin_whatsapp: adminWhatsapp.trim() || null,
         updated_at: new Date().toISOString(),
       })
 
@@ -131,6 +134,23 @@ export default function AppSettingsClient() {
                 required
                 className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                Nomor WhatsApp Panitia / Admin Utama
+              </label>
+              <input
+                type="tel"
+                value={adminWhatsapp}
+                onChange={(e) => setAdminWhatsapp(e.target.value)}
+                placeholder="Contoh: 081234567890"
+                className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Digunakan sebagai nomor tujuan otomatis saat PB mengirim konfirmasi pendaftaran akun
+                melalui WhatsApp.
+              </p>
             </div>
 
             <div className="space-y-3">

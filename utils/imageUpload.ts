@@ -97,3 +97,27 @@ export async function resizePreserveAspectImage(
     URL.revokeObjectURL(objectUrl)
   }
 }
+
+/**
+ * Mempersiapkan dokumen (KTP / Domisili / SK / Dokumen Lain) sebelum diunggah:
+ * - File gambar (JPG/PNG/WebP/HEIC) otomatis dikompresi ke WebP (maks 1200px, kualitas 0.80)
+ *   agar sangat hemat penyimpanan tetapi tetap terbaca tajam.
+ * - File PDF diizinkan langsung (maks 3 MB).
+ */
+export async function prepareDocumentUpload(
+  file: File
+): Promise<{ file: File; ext: string; contentType: string }> {
+  if (file.type.startsWith('image/')) {
+    const compressed = await resizePreserveAspectImage(file, 1200, 0.8)
+    return { file: compressed, ext: 'webp', contentType: 'image/webp' }
+  }
+
+  if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+    if (file.size > 3 * 1024 * 1024) {
+      throw new Error('Ukuran file PDF maksimal 3 MB. Silakan perkecil atau unggah dalam bentuk foto.')
+    }
+    return { file, ext: 'pdf', contentType: 'application/pdf' }
+  }
+
+  throw new Error('Format berkas harus berupa gambar (JPG/PNG/WebP) atau PDF.')
+}

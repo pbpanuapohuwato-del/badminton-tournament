@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       app_settings: {
         Row: {
+          admin_whatsapp: string | null
           app_title: string
           id: number
           logo_url: string | null
@@ -23,12 +24,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          admin_whatsapp?: string | null
           app_title?: string
           id?: number
           logo_url?: string | null
           updated_at?: string
         }
         Update: {
+          admin_whatsapp?: string | null
           app_title?: string
           id?: number
           logo_url?: string | null
@@ -45,14 +48,19 @@ export type Database = {
           created_at: string
           created_by: string | null
           domicile_address: string | null
+          domicile_doc_url: string | null
           full_name: string
           gender: Database["public"]["Enums"]["gender"]
           id: string
           ktp_address: string | null
+          ktp_photo_url: string | null
           nickname: string | null
           nik: string | null
+          other_doc_label: string | null
+          other_doc_url: string | null
           pbsi_id: string | null
           photo_url: string | null
+          sk_doc_url: string | null
           user_id: string | null
         }
         ComputedFields: never
@@ -64,14 +72,19 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           domicile_address?: string | null
+          domicile_doc_url?: string | null
           full_name: string
           gender: Database["public"]["Enums"]["gender"]
           id?: string
           ktp_address?: string | null
+          ktp_photo_url?: string | null
           nickname?: string | null
           nik?: string | null
+          other_doc_label?: string | null
+          other_doc_url?: string | null
           pbsi_id?: string | null
           photo_url?: string | null
+          sk_doc_url?: string | null
           user_id?: string | null
         }
         Update: {
@@ -82,14 +95,19 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           domicile_address?: string | null
+          domicile_doc_url?: string | null
           full_name?: string
           gender?: Database["public"]["Enums"]["gender"]
           id?: string
           ktp_address?: string | null
+          ktp_photo_url?: string | null
           nickname?: string | null
           nik?: string | null
+          other_doc_label?: string | null
+          other_doc_url?: string | null
           pbsi_id?: string | null
           photo_url?: string | null
+          sk_doc_url?: string | null
           user_id?: string | null
         }
         Relationships: [
@@ -470,8 +488,12 @@ export type Database = {
       }
       profiles: {
         Row: {
+          account_status: string
+          account_verification_note: string | null
           avatar_url: string | null
+          club_logo_url: string | null
           club_name: string | null
+          club_pbsi_id: string | null
           created_at: string
           full_name: string
           id: string
@@ -480,8 +502,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          account_status?: string
+          account_verification_note?: string | null
           avatar_url?: string | null
+          club_logo_url?: string | null
           club_name?: string | null
+          club_pbsi_id?: string | null
           created_at?: string
           full_name: string
           id: string
@@ -489,8 +515,12 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"]
         }
         Update: {
+          account_status?: string
+          account_verification_note?: string | null
           avatar_url?: string | null
+          club_logo_url?: string | null
           club_name?: string | null
+          club_pbsi_id?: string | null
           created_at?: string
           full_name?: string
           id?: string
@@ -970,11 +1000,53 @@ export type Database = {
       }
     }
     Functions: {
+      admin_delete_user: { Args: { p_user_id: string }; Returns: undefined }
+      admin_list_pb_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_status: string
+          account_verification_note: string
+          avatar_url: string
+          club_logo_url: string
+          club_name: string
+          club_pbsi_id: string
+          created_at: string
+          email: string
+          full_name: string
+          id: string
+          phone: string
+        }[]
+      }
+      admin_list_users: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_status: string
+          account_verification_note: string
+          avatar_url: string
+          club_logo_url: string
+          club_name: string
+          club_pbsi_id: string
+          created_at: string
+          email: string
+          full_name: string
+          id: string
+          phone: string
+          role: Database["public"]["Enums"]["app_role"]
+        }[]
+      }
+      admin_set_user_password: {
+        Args: { p_new_password: string; p_user_id: string }
+        Returns: undefined
+      }
       can_self_register_category: {
         Args: { p_category_id: string }
         Returns: boolean
       }
       current_role: { Args: Record<PropertyKey, never>; Returns: string }
+      is_account_approved: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       manages_category: { Args: { p_category_id: string }; Returns: boolean }
       manages_group: { Args: { p_group_id: string }; Returns: boolean }
@@ -1017,7 +1089,7 @@ export type Database = {
       match_status: "scheduled" | "ongoing" | "finished"
       payment_status: "unpaid" | "paid"
       registration_source: "admin" | "self"
-      registration_status: "pending" | "verified" | "rejected"
+      registration_status: "pending" | "verified" | "rejected" | "returned"
       tournament_format: "knockout" | "group_knockout" | "round_robin"
       tournament_status: "draft" | "registration" | "ongoing" | "completed"
     }
@@ -1160,7 +1232,7 @@ export const Constants = {
       match_status: ["scheduled", "ongoing", "finished"],
       payment_status: ["unpaid", "paid"],
       registration_source: ["admin", "self"],
-      registration_status: ["pending", "verified", "rejected"],
+      registration_status: ["pending", "verified", "rejected", "returned"],
       tournament_format: ["knockout", "group_knockout", "round_robin"],
       tournament_status: ["draft", "registration", "ongoing", "completed"],
     },

@@ -828,6 +828,65 @@ export type Database = {
           },
         ]
       }
+      tv_court_displays: {
+        Row: {
+          access_code: string
+          court_name: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          tournament_id: string
+          updated_at: string
+          venue_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_code: string
+          court_name: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          tournament_id: string
+          updated_at?: string
+          venue_name: string
+        }
+        Update: {
+          access_code?: string
+          court_name?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          tournament_id?: string
+          updated_at?: string
+          venue_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tv_court_displays_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tv_court_displays_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "public_live_matches"
+            referencedColumns: ["tournament_id"]
+          },
+          {
+            foreignKeyName: "tv_court_displays_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       public_live_matches: {
@@ -932,6 +991,17 @@ export type Database = {
       owns_pending_self_registration: {
         Args: { p_registration_id: string }
         Returns: boolean
+      }
+      verify_tv_court_code: {
+        Args: { p_code: string }
+        Returns: {
+          access_code: string
+          court_name: string
+          display_id: string
+          tournament_id: string
+          tournament_title: string
+          venue_name: string
+        }[]
       }
     }
     Enums: {

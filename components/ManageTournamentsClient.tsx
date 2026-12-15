@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { Tables, TournamentStatus } from '@/utils/database.types'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
+import ManageTvCodesModal from '@/components/ManageTvCodesModal'
 import { resizePreserveAspectImage } from '@/utils/imageUpload'
 import {
   FACILITY_PRESETS,
@@ -48,12 +49,13 @@ async function fetchTournamentsData(
   userId: string,
   isSuperAdmin: boolean
 ) {
-  const [tourRes, taRes, adminProfilesRes] = await Promise.all([
+  const [tourRes, taRes, adminProfilesRes, tvDisplaysRes] = await Promise.all([
     supabase.from('tournaments').select('*').order('created_at', { ascending: false }),
     supabase.from('tournament_admins').select('*'),
     isSuperAdmin
       ? supabase.from('profiles').select('*').eq('role', 'tournament_admin').order('full_name')
       : Promise.resolve({ data: [] as Tables<'profiles'>[], error: null }),
+    supabase.from('tv_court_displays').select('*'),
   ])
 
   const assignments = taRes.data ?? []
@@ -69,6 +71,7 @@ async function fetchTournamentsData(
     error: tourRes.error ?? taRes.error ?? adminProfilesRes.error,
     assignments,
     adminProfiles: adminProfilesRes.data ?? [],
+    tvDisplays: tvDisplaysRes.data ?? [],
   }
 }
 
@@ -84,6 +87,8 @@ export default function ManageTournamentsClient({
   const [tournaments, setTournaments] = useState<Tables<'tournaments'>[]>([])
   const [assignments, setAssignments] = useState<Tables<'tournament_admins'>[]>([])
   const [adminProfiles, setAdminProfiles] = useState<Tables<'profiles'>[]>([])
+  const [tvDisplays, setTvDisplays] = useState<Tables<'tv_court_displays'>[]>([])
+  const [tvCodesTournament, setTvCodesTournament] = useState<Tables<'tournaments'> | null>(null)
   const [panelTournament, setPanelTournament] = useState<Tables<'tournaments'> | null>(null)
   const [selectedAdminIds, setSelectedAdminIds] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
@@ -114,6 +119,7 @@ export default function ManageTournamentsClient({
         setTournaments(res.tournaments)
         setAssignments(res.assignments)
         setAdminProfiles(res.adminProfiles)
+        setTvDisplays(res.tvDisplays)
       }
       setLoading(false)
     },
@@ -466,6 +472,13 @@ export default function ManageTournamentsClient({
                       >
                         👁️ Publik
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => setTvCodesTournament(t)}
+                        className="rounded-lg bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-500/25 transition"
+                      >
+                        📺 Kode TV ({tvDisplays.filter((d) => d.tournament_id === t.id && d.is_active).length})
+                      </button>
                       {isSuperAdmin && (
                         <button
                           onClick={() => openPanelModal(t)}
@@ -1340,6 +1353,13 @@ export default function ManageTournamentsClient({
               </form>
             </div>
           </div>
+        )}
+        {tvCodesTournament && (
+          <ManageTvCodesModal
+            tournament={tvCodesTournament}
+            onClose={() => setTvCodesTournament(null)}
+            onChanged={refresh}
+          />
         )}
         <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
       </div>

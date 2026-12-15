@@ -24,6 +24,7 @@ import {
 import BracketAndScheduleView from '@/components/BracketAndScheduleView'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 import DrawWizardModal, { type DrawWizardResult } from '@/components/DrawWizardModal'
+import ManageTvCodesModal from '@/components/ManageTvCodesModal'
 import { exportDrawToPdf, exportScheduleToPdf } from '@/utils/pdfExport'
 
 async function fetchMatchesBundle(
@@ -43,6 +44,7 @@ async function fetchMatchesBundle(
     matchRes,
     refRes,
     settingsRes,
+    tvDisplaysRes,
   ] = await Promise.all([
     supabase.from('tournaments').select('*').order('start_date', { ascending: true }),
     isSuperAdmin
@@ -65,6 +67,11 @@ async function fetchMatchesBundle(
       .eq('role', 'referee')
       .order('full_name', { ascending: true }),
     supabase.from('app_settings').select('app_title, logo_url').eq('id', 1).maybeSingle(),
+    supabase
+      .from('tv_court_displays')
+      .select('*')
+      .order('venue_name', { ascending: true })
+      .order('court_name', { ascending: true }),
   ])
 
   const assignedIds = new Set((taRes.data ?? []).map((a) => a.tournament_id))
@@ -83,6 +90,7 @@ async function fetchMatchesBundle(
     matchRes,
     refRes,
     settingsRes,
+    tvDisplaysRes,
   }
 }
 
@@ -111,6 +119,8 @@ export default function ManageMatchesClient({
   const [groupMembers, setGroupMembers] = useState<Tables<'group_members'>[]>([])
   const [matches, setMatches] = useState<Tables<'matches'>[]>([])
   const [referees, setReferees] = useState<Tables<'profiles'>[]>([])
+  const [tvDisplays, setTvDisplays] = useState<Tables<'tv_court_displays'>[]>([])
+  const [showTvCodesModal, setShowTvCodesModal] = useState(false)
   const [appSettings, setAppSettings] = useState<{ app_title: string; logo_url: string | null }>({
     app_title: 'BADMINTON PLANNER - PBSI POHUWATO',
     logo_url: null,
@@ -174,6 +184,7 @@ export default function ManageMatchesClient({
       setGroupMembers(res.gmRes.data ?? [])
       setMatches(res.matchRes.data ?? [])
       setReferees(res.refRes.data ?? [])
+      setTvDisplays(res.tvDisplaysRes.data ?? [])
       if (res.settingsRes.data) {
         setAppSettings(res.settingsRes.data)
       }
@@ -218,6 +229,19 @@ export default function ManageMatchesClient({
   const selectedTournament = selectedCategory
     ? tournamentsById.get(selectedCategory.tournament_id)
     : undefined
+
+  const tournamentTvCourts = useMemo(() => {
+    if (!selectedTournament) return []
+    const items = tvDisplays.filter((d) => d.tournament_id === selectedTournament.id)
+    const uniqueVenues = new Set(items.map((d) => d.venue_name.trim().toLowerCase()))
+    const multiVenue = uniqueVenues.size > 1
+    return items.map((d) => ({
+      id: d.id,
+      label: multiVenue ? `${d.venue_name} - ${d.court_name}` : d.court_name,
+      venue: d.venue_name,
+      court: d.court_name,
+    }))
+  }, [tvDisplays, selectedTournament])
 
   const tournamentCategoryIds = useMemo(() => {
     if (!selectedCategory) return new Set<string>()
@@ -898,6 +922,16 @@ export default function ManageMatchesClient({
                   </>
                 )}
 
+                {selectedTournament && (
+                  <button
+                    type="button"
+                    onClick={() => setShowTvCodesModal(true)}
+                    className="rounded-lg bg-amber-500/15 border border-amber-500/30 px-3.5 py-2.5 text-sm font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-500/25 transition"
+                  >
+                    📺 Kode TV ({tournamentTvCourts.length})
+                  </button>
+                )}
+
                 {selectedCategory?.format === 'group_knockout' && hasGroups && !hasKnockout && (
                   <button
                     type="button"
@@ -947,11 +981,37 @@ export default function ManageMatchesClient({
                   <label className="block text-xs text-slate-300 mb-1">Nama Lapangan</label>
                   <input
                     type="text"
+                    list="tv-court-suggestions"
                     value={courtName}
                     onChange={(e) => setCourtName(e.target.value)}
                     placeholder="Contoh: Lapangan 1"
                     className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
                   />
+                  {tournamentTvCourts.length > 0 && (
+                    <>
+                      <datalist id="tv-court-suggestions">
+                        {tournamentTvCourts.map((c) => (
+                          <option key={c.id} value={c.label} />
+                        ))}
+                      </datalist>
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {tournamentTvCourts.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => setCourtName(c.label)}
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold border transition ${
+                              courtName.trim().toLowerCase() === c.label.toLowerCase()
+                                ? 'bg-indigo-600 text-white border-indigo-500'
+                                : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:bg-slate-700'
+                            }`}
+                          >
+                            🏸 {c.label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs text-slate-300 mb-1">Waktu Pertandingan</label>
@@ -1374,6 +1434,14 @@ export default function ManageMatchesClient({
               </div>
             </div>
           </div>
+        )}
+
+        {showTvCodesModal && selectedTournament && (
+          <ManageTvCodesModal
+            tournament={selectedTournament}
+            onClose={() => setShowTvCodesModal(false)}
+            onChanged={refresh}
+          />
         )}
 
         <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />

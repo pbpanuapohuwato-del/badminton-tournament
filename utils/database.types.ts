@@ -1,4 +1,4 @@
-export type Json =
+﻿export type Json =
   | string
   | number
   | boolean
@@ -120,6 +120,7 @@ export type Database = {
         Row: {
           advance_per_group: number
           created_at: string
+          draw_settings: Json | null
           format: Database["public"]["Enums"]["tournament_format"]
           group_size: number
           id: string
@@ -135,6 +136,7 @@ export type Database = {
         Insert: {
           advance_per_group?: number
           created_at?: string
+          draw_settings?: Json | null
           format?: Database["public"]["Enums"]["tournament_format"]
           group_size?: number
           id?: string
@@ -149,6 +151,7 @@ export type Database = {
         Update: {
           advance_per_group?: number
           created_at?: string
+          draw_settings?: Json | null
           format?: Database["public"]["Enums"]["tournament_format"]
           group_size?: number
           id?: string
@@ -506,6 +509,7 @@ export type Database = {
           id: string
           payment_status: Database["public"]["Enums"]["payment_status"] | null
           rejection_reason: string | null
+          seed: number | null
           source: Database["public"]["Enums"]["registration_source"]
           status: Database["public"]["Enums"]["registration_status"] | null
           submitted_by: string | null
@@ -523,6 +527,7 @@ export type Database = {
           id?: string
           payment_status?: Database["public"]["Enums"]["payment_status"] | null
           rejection_reason?: string | null
+          seed?: number | null
           source?: Database["public"]["Enums"]["registration_source"]
           status?: Database["public"]["Enums"]["registration_status"] | null
           submitted_by?: string | null
@@ -539,6 +544,7 @@ export type Database = {
           id?: string
           payment_status?: Database["public"]["Enums"]["payment_status"] | null
           rejection_reason?: string | null
+          seed?: number | null
           source?: Database["public"]["Enums"]["registration_source"]
           status?: Database["public"]["Enums"]["registration_status"] | null
           submitted_by?: string | null
@@ -1098,3 +1104,4 @@ export type RegistrationStatus = Enums<'registration_status'>
 export type PaymentStatus = Enums<'payment_status'>
 export type MatchStage = Enums<'match_stage'>
 export type MatchStatus = Enums<'match_status'>
+

@@ -5,9 +5,11 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { MatchStatus, Tables, TablesInsert } from '@/utils/database.types'
 import {
+  buildBwfKnockoutMatches,
   buildGroupStagePlan,
   buildKnockoutMatches,
   computeGroupStandings,
+  parseDrawSettings,
   parseScoreDetail,
   selectAdvancingCrossSeeded,
   shuffleArray,
@@ -21,31 +23,49 @@ import {
 } from '@/utils/tournamentHelpers'
 import BracketAndScheduleView from '@/components/BracketAndScheduleView'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
+import DrawWizardModal, { type DrawWizardResult } from '@/components/DrawWizardModal'
+import { exportDrawToPdf, exportScheduleToPdf } from '@/utils/pdfExport'
 
 async function fetchMatchesBundle(
   supabase: ReturnType<typeof createClient>,
   userId: string,
   isSuperAdmin: boolean
 ) {
-  const [tourRaw, taRes, catRes, regRes, athRes, tmRes, grpRes, gmRes, matchRes, refRes] =
-    await Promise.all([
-      supabase.from('tournaments').select('*').order('start_date', { ascending: true }),
-      isSuperAdmin
-        ? Promise.resolve({ data: [] as Tables<'tournament_admins'>[], error: null })
-        : supabase.from('tournament_admins').select('*').eq('user_id', userId),
-      supabase.from('categories').select('*').order('name', { ascending: true }),
-      supabase.from('registrations').select('*').eq('status', 'verified'),
-      supabase.from('athletes').select('*').order('full_name', { ascending: true }),
-      supabase.from('team_members').select('*'),
-      supabase.from('groups').select('*').order('group_order', { ascending: true }),
-      supabase.from('group_members').select('*'),
-      supabase
-        .from('matches')
-        .select('*')
-        .order('round_number', { ascending: true })
-        .order('match_number', { ascending: true }),
-      supabase.from('profiles').select('*').eq('role', 'referee').order('full_name', { ascending: true }),
-    ])
+  const [
+    tourRaw,
+    taRes,
+    catRes,
+    regRes,
+    athRes,
+    tmRes,
+    grpRes,
+    gmRes,
+    matchRes,
+    refRes,
+    settingsRes,
+  ] = await Promise.all([
+    supabase.from('tournaments').select('*').order('start_date', { ascending: true }),
+    isSuperAdmin
+      ? Promise.resolve({ data: [] as Tables<'tournament_admins'>[], error: null })
+      : supabase.from('tournament_admins').select('*').eq('user_id', userId),
+    supabase.from('categories').select('*').order('name', { ascending: true }),
+    supabase.from('registrations').select('*').eq('status', 'verified'),
+    supabase.from('athletes').select('*').order('full_name', { ascending: true }),
+    supabase.from('team_members').select('*'),
+    supabase.from('groups').select('*').order('group_order', { ascending: true }),
+    supabase.from('group_members').select('*'),
+    supabase
+      .from('matches')
+      .select('*')
+      .order('round_number', { ascending: true })
+      .order('match_number', { ascending: true }),
+    supabase
+      .from('profiles')
+      .select('*')
+      .eq('role', 'referee')
+      .order('full_name', { ascending: true }),
+    supabase.from('app_settings').select('app_title, logo_url').eq('id', 1).maybeSingle(),
+  ])
 
   const assignedIds = new Set((taRes.data ?? []).map((a) => a.tournament_id))
   const filteredTours = (tourRaw.data ?? []).filter(
@@ -62,6 +82,7 @@ async function fetchMatchesBundle(
     gmRes,
     matchRes,
     refRes,
+    settingsRes,
   }
 }
 
@@ -90,9 +111,18 @@ export default function ManageMatchesClient({
   const [groupMembers, setGroupMembers] = useState<Tables<'group_members'>[]>([])
   const [matches, setMatches] = useState<Tables<'matches'>[]>([])
   const [referees, setReferees] = useState<Tables<'profiles'>[]>([])
+  const [appSettings, setAppSettings] = useState<{ app_title: string; logo_url: string | null }>({
+    app_title: 'BADMINTON PLANNER - PBSI POHUWATO',
+    logo_url: null,
+  })
 
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
-  const [shuffleParticipants, setShuffleParticipants] = useState(true)
+  const [showDrawWizard, setShowDrawWizard] = useState(false)
+  const [showSchedulePdfModal, setShowSchedulePdfModal] = useState(false)
+  const [schedulePdfScope, setSchedulePdfScope] = useState<'tournament' | 'category'>('tournament')
+  const [schedulePdfDate, setSchedulePdfDate] = useState('')
+  const [schedulePdfIncludeUnscheduled, setSchedulePdfIncludeUnscheduled] = useState(false)
+  const [exportingPdf, setExportingPdf] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -144,6 +174,9 @@ export default function ManageMatchesClient({
       setGroupMembers(res.gmRes.data ?? [])
       setMatches(res.matchRes.data ?? [])
       setReferees(res.refRes.data ?? [])
+      if (res.settingsRes.data) {
+        setAppSettings(res.settingsRes.data)
+      }
       setSelectedCategoryId((prev) => prev || (cats[0]?.id ?? ''))
       setLoading(false)
     },
@@ -176,8 +209,53 @@ export default function ManageMatchesClient({
     () => new Map(tournaments.map((t) => [t.id, t])),
     [tournaments]
   )
+  const categoriesById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  )
 
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId)
+  const selectedTournament = selectedCategory
+    ? tournamentsById.get(selectedCategory.tournament_id)
+    : undefined
+
+  const tournamentCategoryIds = useMemo(() => {
+    if (!selectedCategory) return new Set<string>()
+    return new Set(
+      categories
+        .filter((c) => c.tournament_id === selectedCategory.tournament_id)
+        .map((c) => c.id)
+    )
+  }, [categories, selectedCategory])
+
+  const allCategoryMatchesByCatId = useMemo(() => {
+    const map = new Map<string, Tables<'matches'>[]>()
+    for (const m of matches) {
+      const list = map.get(m.category_id) ?? []
+      list.push(m)
+      map.set(m.category_id, list)
+    }
+    return map
+  }, [matches])
+
+  const availableScheduleDates = useMemo(() => {
+    const targetMatches = matches.filter((m) => {
+      if (m.is_bye || !m.scheduled_time) return false
+      if (schedulePdfScope === 'category') return m.category_id === selectedCategoryId
+      return tournamentCategoryIds.has(m.category_id)
+    })
+    const keys = new Set<string>()
+    for (const m of targetMatches) {
+      if (!m.scheduled_time) continue
+      const d = new Date(m.scheduled_time)
+      if (Number.isNaN(d.getTime())) continue
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate()
+      ).padStart(2, '0')}`
+      keys.add(key)
+    }
+    return Array.from(keys).sort()
+  }, [matches, schedulePdfScope, selectedCategoryId, tournamentCategoryIds])
 
   const categoryParticipants = useMemo(
     () => registrations.filter((r) => r.category_id === selectedCategoryId),
@@ -219,29 +297,90 @@ export default function ManageMatchesClient({
     }
   }
 
-  const executeGenerate = async () => {
+  const executeDrawWizard = async (wizard: DrawWizardResult) => {
     if (!selectedCategory) return
     setBusy(true)
     setErrorMsg('')
     setSuccessMsg('')
 
     try {
-      await supabase.from('matches').delete().eq('category_id', selectedCategory.id)
-      await supabase.from('groups').delete().eq('category_id', selectedCategory.id)
+      // 1. Simpan metadata Draw Wizard & format ke categories
+      const { error: catErr } = await supabase
+        .from('categories')
+        .update({
+          format: wizard.format,
+          group_size: wizard.groupSize,
+          advance_per_group: wizard.advancePerGroup,
+          draw_settings: wizard.drawSettings,
+        })
+        .eq('id', selectedCategory.id)
+      if (catErr) throw new Error(`Gagal menyimpan pengaturan draw: ${catErr.message}`)
 
-      const ids = categoryParticipants.map((r) => r.id)
-      const orderedIds = shuffleParticipants ? shuffleArray(ids) : ids
+      // 2. Simpan seed pada registrations (reset seed lama kategori ini, lalu pasang seed baru)
+      const { error: clearSeedErr } = await supabase
+        .from('registrations')
+        .update({ seed: null })
+        .eq('category_id', selectedCategory.id)
+      if (clearSeedErr) throw new Error(`Gagal mereset unggulan: ${clearSeedErr.message}`)
 
-      if (selectedCategory.format === 'knockout') {
-        const matchRows = buildKnockoutMatches(selectedCategory.id, orderedIds)
+      const seedPairs = Object.entries(wizard.seedAssignments)
+      for (const [regId, seedNum] of seedPairs) {
+        const { error: sErr } = await supabase
+          .from('registrations')
+          .update({ seed: seedNum })
+          .eq('id', regId)
+        if (sErr) throw new Error(`Gagal menyimpan unggulan #${seedNum}: ${sErr.message}`)
+      }
+
+      // 3. Hapus bagan & grup lama kategori ini
+      const { error: delMErr } = await supabase
+        .from('matches')
+        .delete()
+        .eq('category_id', selectedCategory.id)
+      if (delMErr) throw new Error(delMErr.message)
+
+      const { error: delGErr } = await supabase
+        .from('groups')
+        .delete()
+        .eq('category_id', selectedCategory.id)
+      if (delGErr) throw new Error(delGErr.message)
+
+      // 4. Generate bagan sesuai pilihan Draw Wizard
+      const resolveClubKey = (r: Tables<'registrations'>) => {
+        if (r.club_name?.trim()) return r.club_name.trim()
+        const a1 = r.athlete_1_id ? athletesById.get(r.athlete_1_id) : undefined
+        if (a1?.club_name?.trim()) return a1.club_name.trim()
+        const a2 = r.athlete_2_id ? athletesById.get(r.athlete_2_id) : undefined
+        return a2?.club_name?.trim() ?? null
+      }
+
+      if (wizard.format === 'knockout') {
+        const entries = categoryParticipants.map((r) => ({
+          registrationId: r.id,
+          seed: wizard.seedAssignments[r.id] ?? null,
+          clubKey: resolveClubKey(r),
+        }))
+        const matchRows = buildBwfKnockoutMatches(selectedCategory.id, entries, {
+          drawSize: wizard.drawSize,
+          shuffleUnseeded: wizard.shuffleUnseeded,
+          separateClubs: wizard.separateClubs,
+        })
         const { error } = await supabase.from('matches').insert(matchRows)
         if (error) throw new Error(error.message)
       } else {
-        const plan = buildGroupStagePlan(
-          selectedCategory.id,
-          orderedIds,
-          selectedCategory.group_size
-        )
+        const seededIds = Object.entries(wizard.seedAssignments)
+          .sort((a, b) => a[1] - b[1])
+          .map(([id]) => id)
+        const seededSet = new Set(seededIds)
+        const restIds = categoryParticipants
+          .filter((r) => !seededSet.has(r.id))
+          .map((r) => r.id)
+        const orderedIds = [
+          ...seededIds,
+          ...(wizard.shuffleUnseeded ? shuffleArray(restIds) : restIds),
+        ]
+
+        const plan = buildGroupStagePlan(selectedCategory.id, orderedIds, wizard.groupSize)
         const { error: gErr } = await supabase.from('groups').insert(plan.groups)
         if (gErr) throw new Error(gErr.message)
         const { error: gmErr } = await supabase.from('group_members').insert(plan.members)
@@ -250,33 +389,92 @@ export default function ManageMatchesClient({
         if (mErr) throw new Error(mErr.message)
       }
 
-      setSuccessMsg('Bagan & jadwal pertandingan berhasil dibuat!')
+      setShowDrawWizard(false)
+      setSuccessMsg('Drawing selesai! Bagan pertandingan standar BWF berhasil dibuat.')
       refresh()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat jadwal pertandingan.')
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat drawing pertandingan.')
     } finally {
       setBusy(false)
     }
   }
 
-  const handleGenerate = () => {
+  const handleOpenDrawWizard = () => {
     if (!selectedCategory) return
     if (categoryParticipants.length < 2) {
-      setErrorMsg('Minimal dibutuhkan 2 Peserta Sah (Terverifikasi) untuk membuat bagan/jadwal.')
+      setErrorMsg('Minimal dibutuhkan 2 Peserta Sah (Terverifikasi) untuk membuat drawing.')
       return
     }
-    if (categoryMatches.length > 0) {
-      setConfirmDialog({
-        title: 'Reset & Generate Ulang?',
-        message:
-          'Jadwal & bagan yang sudah ada untuk kategori ini akan dihapus dan dibuat ulang.',
-        confirmLabel: 'Ya, Buat Ulang',
-        variant: 'warning',
-        onConfirm: executeGenerate,
+    setErrorMsg('')
+    setSuccessMsg('')
+    setShowDrawWizard(true)
+  }
+
+  const handleExportDrawPdf = async () => {
+    if (!selectedCategory || categoryMatches.length === 0) return
+    setExportingPdf(true)
+    setErrorMsg('')
+    try {
+      await exportDrawToPdf({
+        tournament: selectedTournament,
+        category: selectedCategory,
+        groups: categoryGroups,
+        groupMembers: categoryGroupMembers,
+        matches: categoryMatches,
+        registrationsById,
+        athletesById,
+        logoUrl: appSettings.logo_url,
+        appTitle: appSettings.app_title,
       })
-      return
+      setSuccessMsg('File PDF Draw (Bagan) berhasil diunduh!')
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengekspor PDF Draw.')
+    } finally {
+      setExportingPdf(false)
     }
-    void executeGenerate()
+  }
+
+  const handleExportSchedulePdf = async () => {
+    if (!selectedCategory) return
+    setExportingPdf(true)
+    setErrorMsg('')
+    try {
+      const targetMatches = matches.filter((m) =>
+        schedulePdfScope === 'category'
+          ? m.category_id === selectedCategory.id
+          : tournamentCategoryIds.has(m.category_id)
+      )
+      const parsedDrawSettings = parseDrawSettings(
+        selectedCategory.draw_settings,
+        selectedCategory.name,
+        selectedTournament?.location ?? ''
+      )
+      const res = await exportScheduleToPdf({
+        tournament: selectedTournament,
+        categoriesById,
+        matches: targetMatches,
+        allCategoryMatchesByCatId,
+        registrationsById,
+        athletesById,
+        filterDateKey: schedulePdfDate,
+        includeUnscheduled: schedulePdfIncludeUnscheduled,
+        logoUrl: appSettings.logo_url,
+        appTitle: appSettings.app_title,
+        website: parsedDrawSettings.website,
+      })
+      if (res.exportedCount === 0) {
+        setErrorMsg(
+          'Belum ada pertandingan terjadwal sesuai filter yang dipilih. Atur waktu pertandingan terlebih dahulu atau centang opsi sertakan laga tanpa jam.'
+        )
+      } else {
+        setShowSchedulePdfModal(false)
+        setSuccessMsg(`File PDF Jadwal Pertandingan (${res.exportedCount} laga) berhasil diunduh!`)
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengekspor PDF Jadwal.')
+    } finally {
+      setExportingPdf(false)
+    }
   }
 
   const executeAdvanceGroupsToKnockout = async () => {
@@ -663,32 +861,49 @@ export default function ManageMatchesClient({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 text-xs text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={shuffleParticipants}
-                    onChange={(e) => setShuffleParticipants(e.target.checked)}
-                    className="rounded border-slate-600"
-                  />
-                  Acak peserta
-                </label>
-
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   disabled={busy || categoryParticipants.length < 2}
-                  onClick={() => void handleGenerate()}
+                  onClick={handleOpenDrawWizard}
                   className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 transition disabled:opacity-50"
                 >
-                  {categoryMatches.length > 0 ? 'Reset & Generate Ulang' : 'Generate Bagan / Jadwal'}
+                  {categoryMatches.length > 0
+                    ? '⚡ Draw Wizard (Ulang)'
+                    : '⚡ Buat Drawing (Draw Wizard)'}
                 </button>
+
+                {categoryMatches.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={exportingPdf}
+                      onClick={() => void handleExportDrawPdf()}
+                      className="rounded-lg bg-slate-700 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-slate-600 transition disabled:opacity-50"
+                    >
+                      {exportingPdf ? 'Menyiapkan...' : '📄 Unduh Draw (PDF)'}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportingPdf}
+                      onClick={() => {
+                        setSchedulePdfDate('')
+                        setShowSchedulePdfModal(true)
+                      }}
+                      className="rounded-lg bg-emerald-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 transition disabled:opacity-50"
+                    >
+                      📅 Unduh Jadwal (PDF)
+                    </button>
+                  </>
+                )}
 
                 {selectedCategory?.format === 'group_knockout' && hasGroups && !hasKnockout && (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void handleAdvanceGroupsToKnockout()}
-                    className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 transition disabled:opacity-50"
+                    className="rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-500 transition disabled:opacity-50"
                   >
                     Lanjutkan ke Bagan Gugur
                   </button>
@@ -699,7 +914,8 @@ export default function ManageMatchesClient({
             {categoryMatches.length === 0 ? (
               <div className="text-center bg-slate-800 p-10 rounded-xl border border-slate-700 text-slate-400">
                 Belum ada bagan/jadwal untuk kategori ini. Klik{' '}
-                <strong className="text-white">Generate Bagan / Jadwal</strong> di atas.
+                <strong className="text-white">⚡ Buat Drawing (Draw Wizard)</strong> di atas untuk
+                memulai proses drawing ala Badminton Tournament Planner.
               </div>
             ) : (
               selectedCategory && (
@@ -1060,6 +1276,106 @@ export default function ManageMatchesClient({
             </div>
           </div>
         )}
+        {/* Modal Draw Wizard ala Badminton Tournament Planner */}
+        {showDrawWizard && selectedCategory && (
+          <DrawWizardModal
+            category={selectedCategory}
+            tournament={selectedTournament}
+            participants={categoryParticipants}
+            athletesById={athletesById}
+            hasExistingMatches={categoryMatches.length > 0}
+            busy={busy}
+            onClose={() => setShowDrawWizard(false)}
+            onConfirm={(res) => void executeDrawWizard(res)}
+          />
+        )}
+
+        {/* Modal Unduh Jadwal Pertandingan (PDF) */}
+        {showSchedulePdfModal && selectedCategory && (
+          <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+            <div className="bg-slate-800 rounded-xl max-w-md w-full p-6 border border-slate-700 space-y-4">
+              <div>
+                <h2 className="text-lg font-bold">Unduh Jadwal Pertandingan (PDF)</h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Format A4 Landscape resmi (Time, Event, Court, Location, Round, Team 1 vs Team 2).
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Lingkup Jadwal
+                  </label>
+                  <select
+                    value={schedulePdfScope}
+                    onChange={(e) => {
+                      setSchedulePdfScope(e.target.value as 'tournament' | 'category')
+                      setSchedulePdfDate('')
+                    }}
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
+                  >
+                    <option value="tournament">
+                      Semua Kategori di {selectedTournament?.title ?? 'Turnamen Ini'}
+                    </option>
+                    <option value="category">Hanya Kategori: {selectedCategory.name}</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Pilih Tanggal Pertandingan
+                  </label>
+                  <select
+                    value={schedulePdfDate}
+                    onChange={(e) => setSchedulePdfDate(e.target.value)}
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
+                  >
+                    <option value="">
+                      Semua Hari ({availableScheduleDates.length} hari terjadwal)
+                    </option>
+                    {availableScheduleDates.map((dKey) => (
+                      <option key={dKey} value={dKey}>
+                        {dKey}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={schedulePdfIncludeUnscheduled}
+                    onChange={(e) => setSchedulePdfIncludeUnscheduled(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-600"
+                  />
+                  <span>
+                    Sertakan pertandingan yang belum diatur jamnya (hanya berlaku bila pilih Semua
+                    Hari)
+                  </span>
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSchedulePdfModal(false)}
+                  className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-slate-300"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={exportingPdf}
+                  onClick={() => void handleExportSchedulePdf()}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 transition disabled:opacity-50"
+                >
+                  {exportingPdf ? 'Membuat PDF...' : '⬇ Unduh PDF Jadwal'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
       </div>
     </div>

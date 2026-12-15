@@ -860,6 +860,20 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
                         ? 'Jeda Antar Game (2 Menit)'
                         : 'Interval Poin 11 (60 Detik)'}
                     </p>
+                    {intervalKind === 'between_games' && (() => {
+                      const s = sets[currentSetIdx]
+                      const winSide = isSetWon(s.p1, s.p2)
+                      if (!winSide) return null
+                      const winName = playerName(activeMatch, winSide)
+                      const high = Math.max(s.p1, s.p2)
+                      const low = Math.min(s.p1, s.p2)
+                      const ordinal = currentSetIdx === 0 ? 'pertama' : 'kedua'
+                      return (
+                        <p className="text-xs font-bold text-white bg-slate-800/80 px-3 py-2 rounded-lg border border-slate-700">
+                          Game {ordinal} dimenangkan &ldquo;{winName}&rdquo;, {high} : {low}.
+                        </p>
+                      )
+                    })()}
                     <p className="text-4xl font-black text-white tabular-nums">
                       {intervalSeconds}s
                     </p>
@@ -900,43 +914,57 @@ export default function RefereeDashboardClient({ userId }: { userId: string }) {
               </div>
             )}
 
-            {phase === 'summary' && (
-              <div className="space-y-4">
-                <div className="bg-slate-800/80 p-5 rounded-xl border border-slate-700 text-center space-y-2">
-                  <p className="text-xs text-amber-300 font-semibold uppercase">
-                    Ringkasan Pertandingan
-                  </p>
-                  <h3 className="text-base font-bold text-white">
-                    {playerName(activeMatch, 1)} vs {playerName(activeMatch, 2)}
-                  </h3>
-                  <p className="text-lg font-black text-emerald-400">
-                    {sets
-                      .filter((s, i) => i < 2 || s.p1 > 0 || s.p2 > 0)
-                      .map((s) => `${s.p1}-${s.p2}`)
-                      .join(', ')}
-                  </p>
-                </div>
+            {phase === 'summary' && (() => {
+              const nonZeroSets = sets.filter((s, i) => i < 2 || s.p1 > 0 || s.p2 > 0)
+              const setsWon1 = nonZeroSets.filter((s) => isSetWon(s.p1, s.p2) === 1).length
+              const setsWon2 = nonZeroSets.filter((s) => isSetWon(s.p1, s.p2) === 2).length
+              const matchWinnerSide: 1 | 2 | null =
+                setsWon1 > setsWon2 ? 1 : setsWon2 > setsWon1 ? 2 : null
+              const matchWinnerName = matchWinnerSide
+                ? playerName(activeMatch, matchWinnerSide)
+                : '-'
+              const formattedWithColon = nonZeroSets
+                .map((s) =>
+                  matchWinnerSide === 2 ? `${s.p2} : ${s.p1}` : `${s.p1} : ${s.p2}`
+                )
+                .join(' | ')
 
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    disabled={history.length === 0}
-                    onClick={handleUndo}
-                    className="rounded-xl bg-slate-800 border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-300"
-                  >
-                    ↩ Undo
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleFinishMatch()}
-                    className="flex-1 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white hover:bg-emerald-500 transition disabled:opacity-50"
-                  >
-                    {busy ? 'Menyimpan...' : '✓ Finish & Simpan Hasil'}
-                  </button>
+              return (
+                <div className="space-y-4">
+                  <div className="bg-slate-800/80 p-5 rounded-xl border border-slate-700 text-center space-y-3">
+                    <p className="text-xs text-amber-300 font-semibold uppercase">
+                      Ringkasan Pertandingan
+                    </p>
+                    <h3 className="text-base font-bold text-white">
+                      {playerName(activeMatch, 1)} vs {playerName(activeMatch, 2)}
+                    </h3>
+                    <p className="text-sm font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3">
+                      Pertandingan ini dimenangkan &ldquo;{matchWinnerName}&rdquo;{' '}
+                      {formattedWithColon}. Selesai.
+                    </p>
+                  </div>
+
+                  <div className="flex gap-3">
+                    <button
+                      type="button"
+                      disabled={history.length === 0}
+                      onClick={handleUndo}
+                      className="rounded-xl bg-slate-800 border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-300"
+                    >
+                      ↩ Undo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleFinishMatch()}
+                      className="flex-1 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white hover:bg-emerald-500 transition disabled:opacity-50"
+                    >
+                      {busy ? 'Menyimpan...' : '✓ Finish & Simpan Hasil'}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )
+            })()}
           </div>
         </div>
       )}

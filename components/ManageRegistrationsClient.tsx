@@ -23,6 +23,7 @@ type QuickAthleteDraft = {
   birthDate: string
   clubName: string
   pbsiId: string
+  nik: string
 }
 
 const emptyAthleteDraft = (): QuickAthleteDraft => ({
@@ -33,6 +34,7 @@ const emptyAthleteDraft = (): QuickAthleteDraft => ({
   birthDate: '2005-01-01',
   clubName: '',
   pbsiId: '',
+  nik: '',
 })
 
 async function fetchRegistrationBundle(
@@ -100,6 +102,8 @@ export default function ManageRegistrationsClient({
   const [quickMemberName, setQuickMemberName] = useState('')
   const [quickMemberGender, setQuickMemberGender] = useState<Gender>('M')
   const [quickMemberBirthDate, setQuickMemberBirthDate] = useState('2005-01-01')
+  const [quickMemberPbsi, setQuickMemberPbsi] = useState('')
+  const [quickMemberNik, setQuickMemberNik] = useState('')
 
   // Modal Tolak Pendaftaran Mandiri
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null)
@@ -219,6 +223,9 @@ export default function ManageRegistrationsClient({
     if (!draft.fullName.trim()) {
       throw new Error('Nama lengkap atlet baru wajib diisi.')
     }
+    if (!draft.pbsiId.trim() && !draft.nik.trim()) {
+      throw new Error('Wajib mengisi minimal salah satu: ID PBSI atau NIK.')
+    }
     const { data, error } = await supabase
       .from('athletes')
       .insert({
@@ -227,6 +234,7 @@ export default function ManageRegistrationsClient({
         birth_date: draft.birthDate,
         club_name: draft.clubName.trim() || null,
         pbsi_id: draft.pbsiId.trim() || null,
+        nik: draft.nik.trim() || null,
         created_by: userId,
       })
       .select('id')
@@ -240,6 +248,10 @@ export default function ManageRegistrationsClient({
 
   const handleQuickAddTeamAthlete = async () => {
     if (!quickMemberName.trim()) return
+    if (!quickMemberPbsi.trim() && !quickMemberNik.trim()) {
+      setErrorMsg('Wajib mengisi minimal salah satu: ID PBSI atau NIK untuk atlet baru.')
+      return
+    }
     setErrorMsg('')
     const { data, error } = await supabase
       .from('athletes')
@@ -248,6 +260,8 @@ export default function ManageRegistrationsClient({
         gender: quickMemberGender,
         birth_date: quickMemberBirthDate,
         club_name: teamClub.trim() || null,
+        pbsi_id: quickMemberPbsi.trim() || null,
+        nik: quickMemberNik.trim() || null,
         created_by: userId,
       })
       .select('*')
@@ -261,6 +275,8 @@ export default function ManageRegistrationsClient({
     setAthletes((prev) => [...prev, data].sort((a, b) => a.full_name.localeCompare(b.full_name)))
     setSelectedMemberIds((prev) => [...prev, data.id])
     setQuickMemberName('')
+    setQuickMemberPbsi('')
+    setQuickMemberNik('')
   }
 
   const handleAdminDirectSubmit = async (e: React.FormEvent) => {
@@ -516,6 +532,22 @@ export default function ManageRegistrationsClient({
             placeholder="Asal Klub (Opsional, mis: PB Panua)"
             className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
           />
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={draft.pbsiId}
+              onChange={(e) => setDraft((d) => ({ ...d, pbsiId: e.target.value }))}
+              placeholder="ID PBSI (jika ada)"
+              className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+            />
+            <input
+              type="text"
+              value={draft.nik}
+              onChange={(e) => setDraft((d) => ({ ...d, nik: e.target.value }))}
+              placeholder="NIK (wajib jika tanpa PBSI)"
+              className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
         </div>
       )}
     </div>
@@ -876,6 +908,22 @@ export default function ManageRegistrationsClient({
                           type="date"
                           value={quickMemberBirthDate}
                           onChange={(e) => setQuickMemberBirthDate(e.target.value)}
+                          className="rounded bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs text-white"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={quickMemberPbsi}
+                          onChange={(e) => setQuickMemberPbsi(e.target.value)}
+                          placeholder="ID PBSI (jika ada)"
+                          className="rounded bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs text-white"
+                        />
+                        <input
+                          type="text"
+                          value={quickMemberNik}
+                          onChange={(e) => setQuickMemberNik(e.target.value)}
+                          placeholder="NIK (wajib jika tanpa PBSI)"
                           className="rounded bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs text-white"
                         />
                       </div>

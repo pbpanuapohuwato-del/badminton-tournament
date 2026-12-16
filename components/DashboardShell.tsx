@@ -15,6 +15,7 @@ export type NavIcon =
   | 'clipboard'
   | 'calendar'
   | 'user'
+  | 'building'
 
 export type NavItem = {
   href: string
@@ -78,6 +79,12 @@ function IconSvg({ name, className = 'w-5 h-5' }: { name: NavIcon; className?: s
       return (
         <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+        </svg>
+      )
+    case 'building':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4a2 2 0 114 0v4" />
         </svg>
       )
   }
@@ -184,7 +191,7 @@ function DashboardShellInner({
     <div className="min-h-screen bg-slate-900 text-white flex flex-col md:flex-row">
       {/* Sidebar Desktop */}
       <aside className="hidden md:flex md:w-64 md:shrink-0 md:flex-col md:justify-between bg-slate-950/80 border-r border-slate-800 sticky top-0 h-screen p-5">
-        <div className="space-y-6">
+        <div className="space-y-6 overflow-y-auto pr-1 flex-1 min-h-0">
           <div>
             <div className="flex items-center gap-2.5">
               {logoUrl && (

@@ -35,6 +35,18 @@ const SUPER_ADMIN_NAV: NavItem[] = [
     primaryMobile: true,
   },
   {
+    href: '/dashboard/super-admin/clubs',
+    label: 'Manajemen PB',
+    shortLabel: 'Data PB',
+    icon: 'building',
+  },
+  {
+    href: '/dashboard/super-admin/athletes',
+    label: 'Manajemen Atlet',
+    shortLabel: 'Data Atlet',
+    icon: 'user',
+  },
+  {
     href: '/dashboard/super-admin/users',
     label: 'Kelola Pengguna & Role',
     shortLabel: 'Pengguna',

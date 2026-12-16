@@ -24,6 +24,16 @@ const NAV_ITEMS = [
     description: 'Generate bagan gugur, fase grup/pool, atur lapangan, dan input skor.',
   },
   {
+    href: '/dashboard/super-admin/clubs',
+    title: 'Manajemen PB',
+    description: 'Kelola daftar PB, struktur pengurus, tautkan akun Admin PB, dan gabungkan PB duplikat.',
+  },
+  {
+    href: '/dashboard/super-admin/athletes',
+    title: 'Manajemen Atlet',
+    description: 'Lihat, edit biodata & 5 berkas atlet, pindah PB massal, dan bersihkan data master atlet.',
+  },
+  {
     href: '/dashboard/super-admin/users',
     title: 'Kelola Pengguna & Role',
     description: 'Tetapkan akun sebagai Admin Klub, Admin Turnamen, atau Super Admin.',

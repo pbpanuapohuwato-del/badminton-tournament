@@ -44,6 +44,7 @@ export type Database = {
           birth_date: string
           birth_place: string | null
           club_admin_id: string | null
+          club_id: string | null
           club_name: string | null
           created_at: string
           created_by: string | null
@@ -68,6 +69,7 @@ export type Database = {
           birth_date: string
           birth_place?: string | null
           club_admin_id?: string | null
+          club_id?: string | null
           club_name?: string | null
           created_at?: string
           created_by?: string | null
@@ -91,6 +93,7 @@ export type Database = {
           birth_date?: string
           birth_place?: string | null
           club_admin_id?: string | null
+          club_id?: string | null
           club_name?: string | null
           created_at?: string
           created_by?: string | null
@@ -116,6 +119,13 @@ export type Database = {
             columns: ["club_admin_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athletes_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
             referencedColumns: ["id"]
           },
           {
@@ -194,6 +204,88 @@ export type Database = {
             columns: ["tournament_id"]
             isOneToOne: false
             referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clubs: {
+        Row: {
+          address: string | null
+          admin_user_id: string | null
+          chairperson_name: string | null
+          created_at: string
+          created_by: string | null
+          district: string | null
+          email: string | null
+          head_coach_name: string | null
+          id: string
+          logo_url: string | null
+          name: string
+          official_name: string | null
+          pbsi_id: string | null
+          phone: string | null
+          secretary_name: string | null
+          sk_number: string | null
+          status: string
+          treasurer_name: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          admin_user_id?: string | null
+          chairperson_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          district?: string | null
+          email?: string | null
+          head_coach_name?: string | null
+          id?: string
+          logo_url?: string | null
+          name: string
+          official_name?: string | null
+          pbsi_id?: string | null
+          phone?: string | null
+          secretary_name?: string | null
+          sk_number?: string | null
+          status?: string
+          treasurer_name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          admin_user_id?: string | null
+          chairperson_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          district?: string | null
+          email?: string | null
+          head_coach_name?: string | null
+          id?: string
+          logo_url?: string | null
+          name?: string
+          official_name?: string | null
+          pbsi_id?: string | null
+          phone?: string | null
+          secretary_name?: string | null
+          sk_number?: string | null
+          status?: string
+          treasurer_name?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clubs_admin_user_id_fkey"
+            columns: ["admin_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clubs_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -512,6 +604,7 @@ export type Database = {
           account_status: string
           account_verification_note: string | null
           avatar_url: string | null
+          club_id: string | null
           club_logo_url: string | null
           club_name: string | null
           club_pbsi_id: string | null
@@ -526,6 +619,7 @@ export type Database = {
           account_status?: string
           account_verification_note?: string | null
           avatar_url?: string | null
+          club_id?: string | null
           club_logo_url?: string | null
           club_name?: string | null
           club_pbsi_id?: string | null
@@ -539,6 +633,7 @@ export type Database = {
           account_status?: string
           account_verification_note?: string | null
           avatar_url?: string | null
+          club_id?: string | null
           club_logo_url?: string | null
           club_name?: string | null
           club_pbsi_id?: string | null
@@ -548,7 +643,15 @@ export type Database = {
           phone?: string | null
           role?: Database["public"]["Enums"]["app_role"]
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       registrations: {
         Row: {
@@ -1296,6 +1399,10 @@ export type Database = {
           phone: string
           role: Database["public"]["Enums"]["app_role"]
         }[]
+      }
+      admin_merge_clubs: {
+        Args: { p_source_club_id: string; p_target_club_id: string }
+        Returns: number
       }
       admin_set_user_password: {
         Args: { p_new_password: string; p_user_id: string }

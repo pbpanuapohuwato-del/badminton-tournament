@@ -24,11 +24,41 @@ export default async function PublicTournamentDetailPage({
 
   if (!tournament) notFound()
 
+  const shouldLoadMatches = tournament.is_draw_published || tournament.is_schedule_published
+  const shouldLoadGroups = tournament.is_draw_published
+
+  const [matchesRes, groupsRes, groupMembersRes] = await Promise.all([
+    shouldLoadMatches
+      ? supabase
+          .from('public_tournament_matches')
+          .select('*')
+          .eq('tournament_id', id)
+          .order('round_number', { ascending: true })
+          .order('match_number', { ascending: true })
+      : Promise.resolve({ data: [] }),
+    shouldLoadGroups
+      ? supabase
+          .from('public_tournament_groups')
+          .select('*')
+          .eq('tournament_id', id)
+          .order('group_order', { ascending: true })
+      : Promise.resolve({ data: [] }),
+    shouldLoadGroups
+      ? supabase
+          .from('public_tournament_group_members')
+          .select('*')
+          .eq('tournament_id', id)
+      : Promise.resolve({ data: [] }),
+  ])
+
   return (
     <PublicTournamentDetailClient
       tournament={tournament}
       categories={categories ?? []}
       participants={participants ?? []}
+      publicMatches={matchesRes.data ?? []}
+      publicGroups={groupsRes.data ?? []}
+      publicGroupMembers={groupMembersRes.data ?? []}
       appTitle={settings?.app_title ?? 'BADMINTON PLANNER - PBSI POHUWATO'}
       logoUrl={settings?.logo_url ?? null}
     />

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { MatchStatus, Tables, TablesInsert } from '@/utils/database.types'
@@ -647,6 +648,39 @@ export default function ManageMatchesClient({
     setErrorMsg('')
   }
 
+  const handleTogglePublicShare = async (field: 'is_draw_published' | 'is_schedule_published') => {
+    if (!selectedTournament) return
+    const nextValue = !selectedTournament[field]
+    setBusy(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+
+    const patch =
+      field === 'is_draw_published'
+        ? { is_draw_published: nextValue }
+        : { is_schedule_published: nextValue }
+
+    const { error } = await supabase
+      .from('tournaments')
+      .update(patch)
+      .eq('id', selectedTournament.id)
+
+    setBusy(false)
+
+    if (error) {
+      setErrorMsg(`Gagal mengubah status publikasi: ${error.message}`)
+      return
+    }
+
+    const label = field === 'is_draw_published' ? 'Bagan (Draw)' : 'Jadwal Pertandingan'
+    setSuccessMsg(
+      nextValue
+        ? `${label} untuk "${selectedTournament.title}" kini ditayangkan di Halaman Publik!`
+        : `${label} untuk "${selectedTournament.title}" disembunyikan dari Halaman Publik.`
+    )
+    refresh()
+  }
+
   const handleApplyAutoSchedule = async (
     assignments: PlannedScheduleAssignment[],
     usedPolicy: SchedulePolicy
@@ -1077,6 +1111,61 @@ export default function ManageMatchesClient({
                 )}
               </div>
             </div>
+
+            {/* Panel Share Publik Bagan (Draw) & Jadwal Pertandingan */}
+            {selectedTournament && (
+              <div className="bg-slate-800 px-5 py-4 rounded-xl border border-slate-700 mb-6 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                    🌐 Share Publik Turnamen: {selectedTournament.title}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Bagan (Draw) dan Jadwal Pertandingan hanya tampil di halaman publik jika
+                    diaktifkan oleh Admin Turnamen atau Super Admin.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleTogglePublicShare('is_draw_published')}
+                    className={`rounded-lg px-3.5 py-2 text-xs font-semibold border transition disabled:opacity-50 ${
+                      selectedTournament.is_draw_published
+                        ? 'bg-emerald-600 text-white border-emerald-500 hover:bg-emerald-500'
+                        : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:bg-slate-700'
+                    }`}
+                  >
+                    {selectedTournament.is_draw_published
+                      ? '✓ Bagan: Tayang Publik'
+                      : '🔒 Share Bagan ke Publik'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleTogglePublicShare('is_schedule_published')}
+                    className={`rounded-lg px-3.5 py-2 text-xs font-semibold border transition disabled:opacity-50 ${
+                      selectedTournament.is_schedule_published
+                        ? 'bg-emerald-600 text-white border-emerald-500 hover:bg-emerald-500'
+                        : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:bg-slate-700'
+                    }`}
+                  >
+                    {selectedTournament.is_schedule_published
+                      ? '✓ Jadwal: Tayang Publik'
+                      : '🔒 Share Jadwal ke Publik'}
+                  </button>
+
+                  <Link
+                    href={`/tournaments/${selectedTournament.id}`}
+                    target="_blank"
+                    className="rounded-lg bg-indigo-600/15 border border-indigo-500/30 px-3 py-2 text-xs font-semibold text-indigo-300 hover:bg-indigo-600/25 transition"
+                  >
+                    👁️ Lihat Publik ↗
+                  </Link>
+                </div>
+              </div>
+            )}
 
             {categoryMatches.length === 0 ? (
               <div className="text-center bg-slate-800 p-10 rounded-xl border border-slate-700 text-slate-400">

@@ -230,6 +230,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "group_members_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "public_tournament_groups"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "group_members_registration_id_fkey"
             columns: ["registration_id"]
             isOneToOne: false
@@ -376,6 +383,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "matches_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "public_tournament_groups"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "matches_next_match_id_fkey"
             columns: ["next_match_id"]
             isOneToOne: false
@@ -387,6 +401,13 @@ export type Database = {
             columns: ["next_match_id"]
             isOneToOne: false
             referencedRelation: "public_live_matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_next_match_id_fkey"
+            columns: ["next_match_id"]
+            isOneToOne: false
+            referencedRelation: "public_tournament_matches"
             referencedColumns: ["id"]
           },
           {
@@ -737,6 +758,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "tie_submatches_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "public_tournament_matches"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "tie_submatches_team_1_athlete_1_id_fkey"
             columns: ["team_1_athlete_1_id"]
             isOneToOne: false
@@ -817,6 +845,8 @@ export type Database = {
           description: string | null
           end_date: string
           id: string
+          is_draw_published: boolean
+          is_schedule_published: boolean
           location: string | null
           public_info: Json | null
           start_date: string
@@ -830,6 +860,8 @@ export type Database = {
           description?: string | null
           end_date: string
           id?: string
+          is_draw_published?: boolean
+          is_schedule_published?: boolean
           location?: string | null
           public_info?: Json | null
           start_date: string
@@ -842,6 +874,8 @@ export type Database = {
           description?: string | null
           end_date?: string
           id?: string
+          is_draw_published?: boolean
+          is_schedule_published?: boolean
           location?: string | null
           public_info?: Json | null
           start_date?: string
@@ -947,6 +981,234 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      public_tournament_group_members: {
+        Row: {
+          created_at: string | null
+          group_id: string | null
+          id: string | null
+          registration_id: string | null
+          seed: number | null
+          tournament_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "categories_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "public_live_matches"
+            referencedColumns: ["tournament_id"]
+          },
+          {
+            foreignKeyName: "categories_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_members_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_members_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "public_tournament_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_members_registration_id_fkey"
+            columns: ["registration_id"]
+            isOneToOne: false
+            referencedRelation: "public_verified_participants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_members_registration_id_fkey"
+            columns: ["registration_id"]
+            isOneToOne: false
+            referencedRelation: "registrations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      public_tournament_groups: {
+        Row: {
+          category_id: string | null
+          created_at: string | null
+          group_order: number | null
+          id: string | null
+          name: string | null
+          tournament_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "categories_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "public_live_matches"
+            referencedColumns: ["tournament_id"]
+          },
+          {
+            foreignKeyName: "categories_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "groups_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "groups_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "public_live_matches"
+            referencedColumns: ["category_id"]
+          },
+        ]
+      }
+      public_tournament_matches: {
+        Row: {
+          category_id: string | null
+          court_name: string | null
+          created_at: string | null
+          group_id: string | null
+          id: string | null
+          is_bye: boolean | null
+          match_number: number | null
+          next_match_id: string | null
+          next_slot: number | null
+          player_1_reg_id: string | null
+          player_2_reg_id: string | null
+          round: string | null
+          round_number: number | null
+          scheduled_time: string | null
+          score: string | null
+          score_detail: Json | null
+          stage: Database["public"]["Enums"]["match_stage"] | null
+          status: Database["public"]["Enums"]["match_status"] | null
+          tournament_id: string | null
+          winner_reg_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "categories_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "public_live_matches"
+            referencedColumns: ["tournament_id"]
+          },
+          {
+            foreignKeyName: "categories_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "public_live_matches"
+            referencedColumns: ["category_id"]
+          },
+          {
+            foreignKeyName: "matches_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "public_tournament_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_next_match_id_fkey"
+            columns: ["next_match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_next_match_id_fkey"
+            columns: ["next_match_id"]
+            isOneToOne: false
+            referencedRelation: "public_live_matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_next_match_id_fkey"
+            columns: ["next_match_id"]
+            isOneToOne: false
+            referencedRelation: "public_tournament_matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_player_1_reg_id_fkey"
+            columns: ["player_1_reg_id"]
+            isOneToOne: false
+            referencedRelation: "public_verified_participants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_player_1_reg_id_fkey"
+            columns: ["player_1_reg_id"]
+            isOneToOne: false
+            referencedRelation: "registrations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_player_2_reg_id_fkey"
+            columns: ["player_2_reg_id"]
+            isOneToOne: false
+            referencedRelation: "public_verified_participants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_player_2_reg_id_fkey"
+            columns: ["player_2_reg_id"]
+            isOneToOne: false
+            referencedRelation: "registrations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_winner_reg_id_fkey"
+            columns: ["winner_reg_id"]
+            isOneToOne: false
+            referencedRelation: "public_verified_participants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_winner_reg_id_fkey"
+            columns: ["winner_reg_id"]
+            isOneToOne: false
+            referencedRelation: "registrations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       public_verified_participants: {
         Row: {
           category_id: string | null
@@ -963,6 +1225,7 @@ export type Database = {
           player_2_name: string | null
           player_2_nickname: string | null
           player_2_photo: string | null
+          seed: number | null
           team_name: string | null
           tournament_id: string | null
         }

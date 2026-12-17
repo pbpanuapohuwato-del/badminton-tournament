@@ -196,15 +196,32 @@ export default function BracketAndScheduleView({
                 Atur Jadwal
               </button>
             )}
-            {onInputScore && bothAssigned && (
-              <button
-                type="button"
-                onClick={() => onInputScore(m)}
-                className="flex-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-500 transition"
-              >
-                {categoryType === 'team' ? 'Kelola Beregu' : 'Input Skor'}
-              </button>
-            )}
+            {onInputScore && bothAssigned && (() => {
+              const lockedByReferee = Boolean(m.referee_id) && m.status === 'ongoing'
+              return (
+                <button
+                  type="button"
+                  disabled={lockedByReferee}
+                  onClick={() => onInputScore(m)}
+                  title={
+                    lockedByReferee
+                      ? 'Perhitungan poin sedang dipimpin langsung oleh Wasit — tidak dapat diintervensi demi integritas pertandingan.'
+                      : undefined
+                  }
+                  className={`flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                    lockedByReferee
+                      ? 'bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 cursor-not-allowed'
+                      : 'bg-indigo-600 text-white hover:bg-indigo-500'
+                  }`}
+                >
+                  {lockedByReferee
+                    ? '🔒 Dipimpin Wasit'
+                    : categoryType === 'team'
+                      ? 'Kelola Beregu'
+                      : 'Input Skor'}
+                </button>
+              )
+            })()}
           </div>
         )}
       </div>
@@ -275,15 +292,31 @@ export default function BracketAndScheduleView({
               {onInputScore &&
                 !activeMatch.is_bye &&
                 activeMatch.player_1_reg_id &&
-                activeMatch.player_2_reg_id && (
-                  <button
-                    type="button"
-                    onClick={() => onInputScore(activeMatch)}
-                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 transition"
-                  >
-                    🏸 {categoryType === 'team' ? 'Kelola Beregu' : 'Input Skor'}
-                  </button>
-                )}
+                activeMatch.player_2_reg_id && (() => {
+                  const lockedByReferee =
+                    Boolean(activeMatch.referee_id) && activeMatch.status === 'ongoing'
+                  return (
+                    <button
+                      type="button"
+                      disabled={lockedByReferee}
+                      onClick={() => onInputScore(activeMatch)}
+                      title={
+                        lockedByReferee
+                          ? 'Perhitungan poin sedang dipimpin langsung oleh Wasit — tidak dapat diintervensi demi integritas pertandingan.'
+                          : undefined
+                      }
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        lockedByReferee
+                          ? 'bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 cursor-not-allowed'
+                          : 'bg-indigo-600 text-white hover:bg-indigo-500'
+                      }`}
+                    >
+                      {lockedByReferee
+                        ? '🔒 Dipimpin Wasit (Live)'
+                        : `🏸 ${categoryType === 'team' ? 'Kelola Beregu' : 'Input Skor'}`}
+                    </button>
+                  )
+                })()}
               <button
                 type="button"
                 onClick={() => setActiveMatchId(null)}

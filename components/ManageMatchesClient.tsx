@@ -758,6 +758,13 @@ export default function ManageMatchesClient({
     setErrorMsg('')
     setSuccessMsg('')
 
+    if (m.referee_id && m.status === 'ongoing') {
+      setErrorMsg(
+        '🔒 Pertandingan sedang dipimpin langsung oleh Wasit. Super Admin dan Panitia tidak dapat mengintervensi perhitungan poin demi integritas pertandingan.'
+      )
+      return
+    }
+
     if (selectedCategory.type === 'team') {
       setBusy(true)
       const { data: existingSubs, error: fetchErr } = await supabase
@@ -825,6 +832,13 @@ export default function ManageMatchesClient({
   const handleSaveMatchScore = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!scoreMatch) return
+
+    if (scoreMatch.referee_id && scoreMatch.status === 'ongoing') {
+      setErrorMsg(
+        '🔒 Pertandingan sedang dipimpin langsung oleh Wasit. Skor tidak dapat diintervensi.'
+      )
+      return
+    }
 
     const evaluated = validateAndComputeBadmintonScore(sets)
     if (!evaluated.valid || !evaluated.winnerSide) {

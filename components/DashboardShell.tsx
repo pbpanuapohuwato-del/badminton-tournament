@@ -145,28 +145,61 @@ function DashboardShellInner({
     }
   }, [supabase])
 
-  // Auto-logout otomatis setelah 30 menit tanpa aktivitas
+  // Auto-logout otomatis setelah 30 menit tanpa aktivitas (termasuk saat perangkat sleep/bangun)
   useEffect(() => {
     const IDLE_TIMEOUT_MS = 30 * 60 * 1000
+    const STORAGE_KEY = 'pbsi_planner_last_activity'
     let timer: ReturnType<typeof setTimeout>
+    let signedOut = false
+
+    const doIdleLogout = () => {
+      if (signedOut) return
+      signedOut = true
+      try {
+        localStorage.removeItem(STORAGE_KEY)
+      } catch {
+        // ignore
+      }
+      void supabase.auth.signOut().then(() => {
+        router.push('/login?reason=idle')
+        router.refresh()
+      })
+    }
 
     const resetTimer = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, String(Date.now()))
+      } catch {
+        // ignore
+      }
       clearTimeout(timer)
-      timer = setTimeout(() => {
-        void supabase.auth.signOut().then(() => {
-          router.push('/login?reason=idle')
-          router.refresh()
-        })
-      }, IDLE_TIMEOUT_MS)
+      timer = setTimeout(doIdleLogout, IDLE_TIMEOUT_MS)
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        try {
+          const last = Number(localStorage.getItem(STORAGE_KEY) || '0')
+          if (last > 0 && Date.now() - last >= IDLE_TIMEOUT_MS) {
+            doIdleLogout()
+            return
+          }
+        } catch {
+          // ignore
+        }
+        resetTimer()
+      }
     }
 
     const events: (keyof WindowEventMap)[] = ['mousedown', 'keydown', 'touchstart', 'scroll']
     events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }))
+    document.addEventListener('visibilitychange', handleVisibility)
     resetTimer()
 
     return () => {
       clearTimeout(timer)
       events.forEach((ev) => window.removeEventListener(ev, resetTimer))
+      document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [supabase, router])
 

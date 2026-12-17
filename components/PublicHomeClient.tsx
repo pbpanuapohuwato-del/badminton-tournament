@@ -61,14 +61,24 @@ export default function PublicHomeClient({
           <div className="flex flex-wrap gap-2 items-center">
             <ThemeToggle />
             {portalAppUrl && (
-              <a
-                href={portalAppUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-lg bg-sky-600/15 border border-sky-500/30 px-3.5 py-2 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-600/25 transition"
-              >
-                🏛️ Portal Pengkab PBSI ↗
-              </a>
+              <>
+                <a
+                  href={portalAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg bg-sky-600/15 border border-sky-500/30 px-3.5 py-2 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-600/25 transition"
+                >
+                  🏛️ Portal Pengkab PBSI ↗
+                </a>
+                <a
+                  href={`${portalAppUrl.replace(/\/$/, '')}/panduan?app=planner`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg bg-slate-700/80 border border-slate-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-600 transition"
+                >
+                  📖 Panduan
+                </a>
+              </>
             )}
             <Link
               href="/live"

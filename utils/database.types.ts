@@ -39,6 +39,270 @@ export type Database = {
         }
         Relationships: []
       }
+      athlete_membership_requests: {
+        Row: {
+          birth_date: string
+          birth_place: string | null
+          club_id: string
+          club_note: string | null
+          club_reviewed_at: string | null
+          club_reviewed_by: string | null
+          created_at: string
+          created_athlete_id: string | null
+          domicile_address: string | null
+          domicile_doc_url: string | null
+          full_name: string
+          gender: Database["public"]["Enums"]["gender"]
+          id: string
+          ktp_address: string | null
+          ktp_photo_url: string | null
+          nickname: string | null
+          nik: string
+          notes: string | null
+          other_doc_label: string | null
+          other_doc_url: string | null
+          pbsi_id: string
+          pengkab_note: string | null
+          pengkab_reviewed_at: string | null
+          pengkab_reviewed_by: string | null
+          photo_url: string | null
+          sk_doc_url: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          birth_date: string
+          birth_place?: string | null
+          club_id: string
+          club_note?: string | null
+          club_reviewed_at?: string | null
+          club_reviewed_by?: string | null
+          created_at?: string
+          created_athlete_id?: string | null
+          domicile_address?: string | null
+          domicile_doc_url?: string | null
+          full_name: string
+          gender?: Database["public"]["Enums"]["gender"]
+          id?: string
+          ktp_address?: string | null
+          ktp_photo_url?: string | null
+          nickname?: string | null
+          nik: string
+          notes?: string | null
+          other_doc_label?: string | null
+          other_doc_url?: string | null
+          pbsi_id: string
+          pengkab_note?: string | null
+          pengkab_reviewed_at?: string | null
+          pengkab_reviewed_by?: string | null
+          photo_url?: string | null
+          sk_doc_url?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          birth_date?: string
+          birth_place?: string | null
+          club_id?: string
+          club_note?: string | null
+          club_reviewed_at?: string | null
+          club_reviewed_by?: string | null
+          created_at?: string
+          created_athlete_id?: string | null
+          domicile_address?: string | null
+          domicile_doc_url?: string | null
+          full_name?: string
+          gender?: Database["public"]["Enums"]["gender"]
+          id?: string
+          ktp_address?: string | null
+          ktp_photo_url?: string | null
+          nickname?: string | null
+          nik?: string
+          notes?: string | null
+          other_doc_label?: string | null
+          other_doc_url?: string | null
+          pbsi_id?: string
+          pengkab_note?: string | null
+          pengkab_reviewed_at?: string | null
+          pengkab_reviewed_by?: string | null
+          photo_url?: string | null
+          sk_doc_url?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "athlete_membership_requests_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_membership_requests_club_reviewed_by_fkey"
+            columns: ["club_reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_membership_requests_created_athlete_id_fkey"
+            columns: ["created_athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_membership_requests_created_athlete_id_fkey"
+            columns: ["created_athlete_id"]
+            isOneToOne: false
+            referencedRelation: "public_club_athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_membership_requests_pengkab_reviewed_by_fkey"
+            columns: ["pengkab_reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_membership_requests_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      athlete_transfer_requests: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          id: string
+          origin_club_id: string
+          origin_club_note: string | null
+          origin_club_reviewed_at: string | null
+          origin_club_reviewed_by: string | null
+          pengkab_note: string | null
+          pengkab_reviewed_at: string | null
+          pengkab_reviewed_by: string | null
+          reason: string
+          requester_user_id: string
+          status: string
+          supporting_doc_url: string | null
+          target_club_id: string
+          target_club_note: string | null
+          target_club_reviewed_at: string | null
+          target_club_reviewed_by: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          id?: string
+          origin_club_id: string
+          origin_club_note?: string | null
+          origin_club_reviewed_at?: string | null
+          origin_club_reviewed_by?: string | null
+          pengkab_note?: string | null
+          pengkab_reviewed_at?: string | null
+          pengkab_reviewed_by?: string | null
+          reason: string
+          requester_user_id: string
+          status?: string
+          supporting_doc_url?: string | null
+          target_club_id: string
+          target_club_note?: string | null
+          target_club_reviewed_at?: string | null
+          target_club_reviewed_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          id?: string
+          origin_club_id?: string
+          origin_club_note?: string | null
+          origin_club_reviewed_at?: string | null
+          origin_club_reviewed_by?: string | null
+          pengkab_note?: string | null
+          pengkab_reviewed_at?: string | null
+          pengkab_reviewed_by?: string | null
+          reason?: string
+          requester_user_id?: string
+          status?: string
+          supporting_doc_url?: string | null
+          target_club_id?: string
+          target_club_note?: string | null
+          target_club_reviewed_at?: string | null
+          target_club_reviewed_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "athlete_transfer_requests_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_transfer_requests_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "public_club_athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_transfer_requests_origin_club_id_fkey"
+            columns: ["origin_club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_transfer_requests_origin_club_reviewed_by_fkey"
+            columns: ["origin_club_reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_transfer_requests_pengkab_reviewed_by_fkey"
+            columns: ["pengkab_reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_transfer_requests_requester_user_id_fkey"
+            columns: ["requester_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_transfer_requests_target_club_id_fkey"
+            columns: ["target_club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_transfer_requests_target_club_reviewed_by_fkey"
+            columns: ["target_club_reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       athletes: {
         Row: {
           birth_date: string
@@ -204,6 +468,148 @@ export type Database = {
             columns: ["tournament_id"]
             isOneToOne: false
             referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          is_deleted: boolean
+          room_id: string
+          sender_avatar_url: string | null
+          sender_club_name: string | null
+          sender_id: string
+          sender_name: string
+          sender_role: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          is_deleted?: boolean
+          room_id: string
+          sender_avatar_url?: string | null
+          sender_club_name?: string | null
+          sender_id?: string
+          sender_name: string
+          sender_role: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          is_deleted?: boolean
+          room_id?: string
+          sender_avatar_url?: string | null
+          sender_club_name?: string | null
+          sender_id?: string
+          sender_name?: string
+          sender_role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_messages_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "chat_rooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_rooms: {
+        Row: {
+          club_id: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          room_type: string
+          slug: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          club_id?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          room_type?: string
+          slug?: string | null
+        }
+        Update: {
+          club_id?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          room_type?: string
+          slug?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_rooms_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      club_officials: {
+        Row: {
+          club_id: string
+          created_at: string
+          full_name: string
+          id: string
+          phone: string | null
+          photo_url: string | null
+          position_title: string
+          sort_order: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          club_id: string
+          created_at?: string
+          full_name: string
+          id?: string
+          phone?: string | null
+          photo_url?: string | null
+          position_title: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          club_id?: string
+          created_at?: string
+          full_name?: string
+          id?: string
+          phone?: string | null
+          photo_url?: string | null
+          position_title?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "club_officials_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
             referencedColumns: ["id"]
           },
         ]
@@ -599,6 +1005,164 @@ export type Database = {
           },
         ]
       }
+      pengkab_announcements: {
+        Row: {
+          category: string
+          content: string
+          cover_url: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          is_pinned: boolean
+          is_published: boolean
+          published_at: string
+          summary: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          content: string
+          cover_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_pinned?: boolean
+          is_published?: boolean
+          published_at?: string
+          summary?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          content?: string
+          cover_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_pinned?: boolean
+          is_published?: boolean
+          published_at?: string
+          summary?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pengkab_announcements_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pengkab_officials: {
+        Row: {
+          bio: string | null
+          created_at: string
+          division: string
+          full_name: string
+          id: string
+          is_active: boolean
+          period: string
+          phone: string | null
+          photo_url: string | null
+          position_title: string
+          sort_order: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          bio?: string | null
+          created_at?: string
+          division?: string
+          full_name: string
+          id?: string
+          is_active?: boolean
+          period?: string
+          phone?: string | null
+          photo_url?: string | null
+          position_title: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          bio?: string | null
+          created_at?: string
+          division?: string
+          full_name?: string
+          id?: string
+          is_active?: boolean
+          period?: string
+          phone?: string | null
+          photo_url?: string | null
+          position_title?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      pengkab_settings: {
+        Row: {
+          about: string
+          address: string | null
+          email: string | null
+          facebook_url: string | null
+          id: number
+          instagram_url: string | null
+          logo_url: string | null
+          mission: string
+          org_name: string
+          period: string
+          short_name: string
+          tagline: string
+          tournament_app_url: string
+          updated_at: string
+          vision: string
+          whatsapp: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          about?: string
+          address?: string | null
+          email?: string | null
+          facebook_url?: string | null
+          id?: number
+          instagram_url?: string | null
+          logo_url?: string | null
+          mission?: string
+          org_name?: string
+          period?: string
+          short_name?: string
+          tagline?: string
+          tournament_app_url?: string
+          updated_at?: string
+          vision?: string
+          whatsapp?: string | null
+        }
+        Update: {
+          about?: string
+          address?: string | null
+          email?: string | null
+          facebook_url?: string | null
+          id?: number
+          instagram_url?: string | null
+          logo_url?: string | null
+          mission?: string
+          org_name?: string
+          period?: string
+          short_name?: string
+          tagline?: string
+          tournament_app_url?: string
+          updated_at?: string
+          vision?: string
+          whatsapp?: string | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           account_status: string
@@ -715,10 +1279,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "registrations_athlete_1_id_fkey"
+            columns: ["athlete_1_id"]
+            isOneToOne: false
+            referencedRelation: "public_club_athletes"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "registrations_athlete_2_id_fkey"
             columns: ["athlete_2_id"]
             isOneToOne: false
             referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "registrations_athlete_2_id_fkey"
+            columns: ["athlete_2_id"]
+            isOneToOne: false
+            referencedRelation: "public_club_athletes"
             referencedColumns: ["id"]
           },
           {
@@ -777,6 +1355,13 @@ export type Database = {
             columns: ["athlete_id"]
             isOneToOne: false
             referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_members_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "public_club_athletes"
             referencedColumns: ["id"]
           },
           {
@@ -875,10 +1460,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "tie_submatches_team_1_athlete_1_id_fkey"
+            columns: ["team_1_athlete_1_id"]
+            isOneToOne: false
+            referencedRelation: "public_club_athletes"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "tie_submatches_team_1_athlete_2_id_fkey"
             columns: ["team_1_athlete_2_id"]
             isOneToOne: false
             referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tie_submatches_team_1_athlete_2_id_fkey"
+            columns: ["team_1_athlete_2_id"]
+            isOneToOne: false
+            referencedRelation: "public_club_athletes"
             referencedColumns: ["id"]
           },
           {
@@ -889,10 +1488,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "tie_submatches_team_2_athlete_1_id_fkey"
+            columns: ["team_2_athlete_1_id"]
+            isOneToOne: false
+            referencedRelation: "public_club_athletes"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "tie_submatches_team_2_athlete_2_id_fkey"
             columns: ["team_2_athlete_2_id"]
             isOneToOne: false
             referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tie_submatches_team_2_athlete_2_id_fkey"
+            columns: ["team_2_athlete_2_id"]
+            isOneToOne: false
+            referencedRelation: "public_club_athletes"
             referencedColumns: ["id"]
           },
         ]
@@ -1056,6 +1669,30 @@ export type Database = {
       }
     }
     Views: {
+      public_club_athletes: {
+        Row: {
+          birth_date: string | null
+          club_id: string | null
+          club_name: string | null
+          created_at: string | null
+          full_name: string | null
+          gender: Database["public"]["Enums"]["gender"] | null
+          id: string | null
+          nickname: string | null
+          pbsi_id: string | null
+          photo_url: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "athletes_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       public_live_matches: {
         Row: {
           category_id: string | null
@@ -1408,9 +2045,14 @@ export type Database = {
         Args: { p_new_password: string; p_user_id: string }
         Returns: undefined
       }
+      can_access_chat_room: { Args: { p_room_id: string }; Returns: boolean }
       can_self_register_category: {
         Args: { p_category_id: string }
         Returns: boolean
+      }
+      claim_athlete_profile: {
+        Args: { p_nik: string; p_pbsi_id: string }
+        Returns: string
       }
       current_role: { Args: Record<PropertyKey, never>; Returns: string }
       is_account_approved: {
@@ -1418,6 +2060,24 @@ export type Database = {
         Returns: boolean
       }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      lookup_athlete_by_identity: {
+        Args: { p_nik: string; p_pbsi_id: string }
+        Returns: {
+          already_claimed: boolean
+          athlete_id: string
+          birth_date: string
+          claimed_by_self: boolean
+          club_id: string
+          club_name: string
+          found: boolean
+          full_name: string
+          gender: Database["public"]["Enums"]["gender"]
+          nickname: string
+          nik: string
+          pbsi_id: string
+          photo_url: string
+        }[]
+      }
       manages_category: { Args: { p_category_id: string }; Returns: boolean }
       manages_group: { Args: { p_group_id: string }; Returns: boolean }
       manages_match: { Args: { p_match_id: string }; Returns: boolean }
@@ -1433,6 +2093,14 @@ export type Database = {
       owns_pending_self_registration: {
         Args: { p_registration_id: string }
         Returns: boolean
+      }
+      review_membership_request: {
+        Args: { p_action: string; p_note?: string; p_request_id: string }
+        Returns: string
+      }
+      review_transfer_request: {
+        Args: { p_action: string; p_note?: string; p_request_id: string }
+        Returns: string
       }
       verify_tv_court_code: {
         Args: { p_code: string }
@@ -1619,4 +2287,3 @@ export type RegistrationStatus = Enums<'registration_status'>
 export type PaymentStatus = Enums<'payment_status'>
 export type MatchStage = Enums<'match_stage'>
 export type MatchStatus = Enums<'match_status'>
-

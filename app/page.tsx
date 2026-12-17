@@ -7,7 +7,11 @@ export default async function RootPage() {
 
   const [{ data: tournaments }, { data: settings }] = await Promise.all([
     supabase.from('tournaments').select('*').order('start_date', { ascending: false }),
-    supabase.from('app_settings').select('app_title, logo_url').eq('id', 1).maybeSingle(),
+    supabase
+      .from('app_settings')
+      .select('app_title, logo_url, portal_app_url')
+      .eq('id', 1)
+      .maybeSingle(),
   ])
 
   const dashboardHref = session ? DASHBOARD_BY_ROLE[session.role] : null
@@ -18,6 +22,7 @@ export default async function RootPage() {
       dashboardHref={dashboardHref}
       appTitle={settings?.app_title ?? 'BADMINTON PLANNER - PBSI POHUWATO'}
       logoUrl={settings?.logo_url ?? null}
+      portalAppUrl={settings?.portal_app_url ?? 'https://pbsi-pohuwato-portal.vercel.app'}
     />
   )
 }

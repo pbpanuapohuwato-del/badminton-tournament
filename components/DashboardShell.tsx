@@ -106,6 +106,7 @@ function DashboardShellInner({
   const [avatarUrl, setAvatarUrl] = useState('')
   const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
   const [logoUrl, setLogoUrl] = useState('')
+  const [portalAppUrl, setPortalAppUrl] = useState('https://pbsi-pohuwato-portal.vercel.app')
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -115,12 +116,19 @@ function DashboardShellInner({
     let active = true
     void Promise.all([
       supabase.auth.getUser(),
-      supabase.from('app_settings').select('app_title, logo_url').eq('id', 1).maybeSingle(),
+      supabase
+        .from('app_settings')
+        .select('app_title, logo_url, portal_app_url')
+        .eq('id', 1)
+        .maybeSingle(),
     ]).then(async ([{ data: { user } }, settingsRes]) => {
       if (!active) return
       if (settingsRes.data) {
         setAppTitle(settingsRes.data.app_title)
         setLogoUrl(settingsRes.data.logo_url ?? '')
+        if (settingsRes.data.portal_app_url) {
+          setPortalAppUrl(settingsRes.data.portal_app_url)
+        }
       }
       if (!user) return
       const { data } = await supabase
@@ -206,6 +214,17 @@ function DashboardShellInner({
                 {appTitle}
               </h2>
             </div>
+            {portalAppUrl && (
+              <a
+                href={portalAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full text-center rounded-xl bg-amber-500/15 border border-amber-500/30 py-3 text-sm font-semibold text-amber-300"
+              >
+                🏛️ Portal Pengkab PBSI ↗
+              </a>
+            )}
+
             <button
               type="button"
               onClick={() => navigate('/dashboard/profile')}
@@ -255,6 +274,20 @@ function DashboardShellInner({
               )
             })}
           </nav>
+
+          {portalAppUrl && (
+            <div className="pt-3 border-t border-slate-800">
+              <a
+                href={portalAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-slate-800/80 transition"
+              >
+                <span>🏛️</span>
+                <span className="truncate">Portal Pengkab PBSI ↗</span>
+              </a>
+            </div>
+          )}
         </div>
 
         <div className="border-t border-slate-800 pt-4">
@@ -391,6 +424,17 @@ function DashboardShellInner({
                 )
               })}
             </div>
+
+            {portalAppUrl && (
+              <a
+                href={portalAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full text-center rounded-xl bg-amber-500/15 border border-amber-500/30 py-3 text-sm font-semibold text-amber-300"
+              >
+                🏛️ Portal Pengkab PBSI ↗
+              </a>
+            )}
 
             <button
               type="button"

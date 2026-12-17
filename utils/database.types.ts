@@ -20,6 +20,7 @@ export type Database = {
           app_title: string
           id: number
           logo_url: string | null
+          portal_app_url: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -28,6 +29,7 @@ export type Database = {
           app_title?: string
           id?: number
           logo_url?: string | null
+          portal_app_url?: string | null
           updated_at?: string
         }
         Update: {
@@ -35,6 +37,7 @@ export type Database = {
           app_title?: string
           id?: number
           logo_url?: string | null
+          portal_app_url?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -2055,6 +2058,26 @@ export type Database = {
         Returns: string
       }
       current_role: { Args: Record<PropertyKey, never>; Returns: string }
+      get_pohuwato_rankings: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          athlete_id: string
+          club_id: string
+          club_name: string
+          full_name: string
+          gender: Database["public"]["Enums"]["gender"]
+          matches_played: number
+          matches_won: number
+          nickname: string
+          pbsi_id: string
+          photo_url: string
+          runner_up_count: number
+          semifinal_count: number
+          titles_count: number
+          total_points: number
+          tournaments_played: number
+        }[]
+      }
       is_account_approved: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -2093,6 +2116,25 @@ export type Database = {
       owns_pending_self_registration: {
         Args: { p_registration_id: string }
         Returns: boolean
+      }
+      public_verify_athlete_card: {
+        Args: { p_athlete_id: string }
+        Returns: {
+          athlete_id: string
+          birth_place: string
+          birth_year: number
+          club_district: string
+          club_id: string
+          club_logo_url: string
+          club_name: string
+          full_name: string
+          gender: Database["public"]["Enums"]["gender"]
+          is_account_linked: boolean
+          nickname: string
+          pbsi_id: string
+          photo_url: string
+          registered_at: string
+        }[]
       }
       review_membership_request: {
         Args: { p_action: string; p_note?: string; p_request_id: string }

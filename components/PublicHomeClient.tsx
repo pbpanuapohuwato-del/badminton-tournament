@@ -24,11 +24,13 @@ export default function PublicHomeClient({
   dashboardHref,
   appTitle,
   logoUrl,
+  portalAppUrl,
 }: {
   tournaments: Tables<'tournaments'>[]
   dashboardHref: string | null
   appTitle: string
   logoUrl: string | null
+  portalAppUrl: string | null
 }) {
   const [filter, setFilter] = useState<'all' | TournamentStatus>('all')
 
@@ -58,6 +60,16 @@ export default function PublicHomeClient({
           </div>
           <div className="flex flex-wrap gap-2 items-center">
             <ThemeToggle />
+            {portalAppUrl && (
+              <a
+                href={portalAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg bg-sky-600/15 border border-sky-500/30 px-3.5 py-2 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-600/25 transition"
+              >
+                🏛️ Portal Pengkab PBSI ↗
+              </a>
+            )}
             <Link
               href="/live"
               className="rounded-lg bg-emerald-600/15 border border-emerald-500/30 px-4 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/25 transition"

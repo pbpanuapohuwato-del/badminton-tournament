@@ -13,6 +13,7 @@ export default function AppSettingsClient() {
   const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
   const [logoUrl, setLogoUrl] = useState('')
   const [adminWhatsapp, setAdminWhatsapp] = useState('')
+  const [portalAppUrl, setPortalAppUrl] = useState('https://pbsi-pohuwato-portal.vercel.app')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -27,6 +28,7 @@ export default function AppSettingsClient() {
       setAppTitle(res.data.app_title)
       setLogoUrl(res.data.logo_url ?? '')
       setAdminWhatsapp(res.data.admin_whatsapp ?? '')
+      setPortalAppUrl(res.data.portal_app_url ?? 'https://pbsi-pohuwato-portal.vercel.app')
     }
     setLoading(false)
   }, [])
@@ -80,6 +82,7 @@ export default function AppSettingsClient() {
         app_title: appTitle.trim() || 'BADMINTON PLANNER - PBSI POHUWATO',
         logo_url: logoUrl.trim() || null,
         admin_whatsapp: adminWhatsapp.trim() || null,
+        portal_app_url: portalAppUrl.trim() || null,
         updated_at: new Date().toISOString(),
       })
 
@@ -150,6 +153,22 @@ export default function AppSettingsClient() {
               <p className="text-[11px] text-slate-400 mt-1">
                 Digunakan sebagai nomor tujuan otomatis saat PB mengirim konfirmasi pendaftaran akun
                 melalui WhatsApp.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">
+                URL Website Portal Pengkab PBSI Pohuwato
+              </label>
+              <input
+                type="url"
+                value={portalAppUrl}
+                onChange={(e) => setPortalAppUrl(e.target.value)}
+                placeholder="https://pbsi-pohuwato-portal.vercel.app"
+                className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Tautan navigasi 2 arah menuju Website Resmi &amp; Portal Pengkab PBSI Pohuwato.
               </p>
             </div>
 

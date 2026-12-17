@@ -24,7 +24,13 @@ export default async function RefereeLayout({
   const session = await requireRole('referee')
 
   return (
-    <DashboardShell roleLabel="Wasit" email={session.email} items={REFEREE_NAV}>
+    <DashboardShell
+      roleLabel="Wasit"
+      currentRole="referee"
+      roles={session.roles}
+      email={session.email}
+      items={REFEREE_NAV}
+    >
       {children}
     </DashboardShell>
   )

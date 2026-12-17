@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { AppRole } from '@/utils/database.types'
+import { ROLE_META, normalizeAppRoles } from '@/utils/roleMeta'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 
 type AdminUserRow = {
@@ -11,6 +12,7 @@ type AdminUserRow = {
   email: string | null
   full_name: string
   role: AppRole
+  roles: AppRole[]
   phone: string | null
   club_name: string | null
   club_pbsi_id: string | null
@@ -72,6 +74,7 @@ export default function ManageUsersPage() {
   const [editUser, setEditUser] = useState<AdminUserRow | null>(null)
   const [editFullName, setEditFullName] = useState('')
   const [editRole, setEditRole] = useState<AppRole>('club_admin')
+  const [editRoles, setEditRoles] = useState<AppRole[]>(['club_admin'])
   const [editPhone, setEditPhone] = useState('')
   const [editClubName, setEditClubName] = useState('')
   const [editClubPbsiId, setEditClubPbsiId] = useState('')
@@ -93,7 +96,11 @@ export default function ManageUsersPage() {
     if (res.error) {
       setErrorMsg(`Gagal memuat daftar pengguna: ${res.error.message}`)
     } else {
-      setUsers((res.data ?? []) as AdminUserRow[])
+      const normalized = (res.data ?? []).map((u) => ({
+        ...u,
+        roles: normalizeAppRoles(u.role, u.roles),
+      })) as AdminUserRow[]
+      setUsers(normalized)
     }
     setLoading(false)
   }, [])
@@ -113,9 +120,11 @@ export default function ManageUsersPage() {
   }
 
   const openEditModal = (u: AdminUserRow) => {
+    const normalized = normalizeAppRoles(u.role, u.roles)
     setEditUser(u)
     setEditFullName(u.full_name)
-    setEditRole(u.role)
+    setEditRole(normalized.includes(u.role) ? u.role : normalized[0])
+    setEditRoles(normalized)
     setEditPhone(u.phone ?? '')
     setEditClubName(u.club_name ?? '')
     setEditClubPbsiId(u.club_pbsi_id ?? '')
@@ -129,18 +138,49 @@ export default function ManageUsersPage() {
     setSuccessMsg('')
   }
 
+  const toggleEditRole = (target: AppRole) => {
+    setEditRoles((prev) => {
+      if (prev.includes(target)) {
+        if (prev.length <= 1) return prev // Minimal 1 peran wajib aktif
+        const next = prev.filter((r) => r !== target)
+        if (editRole === target) {
+          setEditRole(next[0])
+        }
+        return next
+      }
+      return normalizeAppRoles(editRole, [...prev, target])
+    })
+  }
+
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editUser) return
+    if (editRoles.length === 0) {
+      setErrorMsg('Minimal 1 peran harus dipilih.')
+      return
+    }
     setBusy(true)
     setErrorMsg('')
     setSuccessMsg('')
+
+    const primaryToSave = editRoles.includes(editRole) ? editRole : editRoles[0]
+
+    const { error: rolesError } = await supabase.rpc('admin_set_user_roles', {
+      p_user_id: editUser.id,
+      p_roles: editRoles,
+      p_primary_role: primaryToSave,
+    })
+
+    if (rolesError) {
+      setBusy(false)
+      setErrorMsg(`Gagal memperbarui peran akun: ${rolesError.message}`)
+      return
+    }
 
     const { error } = await supabase
       .from('profiles')
       .update({
         full_name: editFullName.trim(),
-        role: editRole,
         phone: editPhone.trim() || null,
         club_name: editClubName.trim() || null,
         club_pbsi_id: editClubPbsiId.trim() || null,
@@ -158,7 +198,7 @@ export default function ManageUsersPage() {
     }
 
     setEditUser(null)
-    setSuccessMsg(`Data akun ${editFullName.trim()} berhasil diperbarui.`)
+    setSuccessMsg(`Data & peran akun ${editFullName.trim()} berhasil diperbarui.`)
     refresh()
   }
 
@@ -250,7 +290,9 @@ export default function ManageUsersPage() {
   const countByRole = useMemo(() => {
     const counts: Record<string, number> = { all: users.length }
     for (const u of users) {
-      counts[u.role] = (counts[u.role] ?? 0) + 1
+      for (const r of u.roles) {
+        counts[r] = (counts[r] ?? 0) + 1
+      }
     }
     return counts
   }, [users])
@@ -263,7 +305,7 @@ export default function ManageUsersPage() {
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase()
     return users.filter((u) => {
-      if (roleFilter !== 'all' && u.role !== roleFilter) return false
+      if (roleFilter !== 'all' && !u.roles.includes(roleFilter)) return false
       if (statusFilter !== 'all' && u.account_status !== statusFilter) return false
       if (!q) return true
       return (
@@ -383,7 +425,6 @@ export default function ManageUsersPage() {
         ) : (
           <div className="space-y-3">
             {filteredUsers.map((u) => {
-              const roleMeta = ROLE_OPTIONS.find((r) => r.value === u.role)
               return (
                 <div
                   key={u.id}
@@ -404,13 +445,24 @@ export default function ManageUsersPage() {
                     )}
 
                     <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-bold text-white truncate">{u.full_name}</h3>
-                        <span
-                          className={`text-[11px] px-2.5 py-0.5 rounded-full border font-medium ${ROLE_BADGE[u.role]}`}
-                        >
-                          {roleMeta?.label ?? u.role}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="text-base font-bold text-white truncate mr-1">
+                          {u.full_name}
+                        </h3>
+                        {u.roles.map((r) => (
+                          <span
+                            key={r}
+                            className={`text-[11px] px-2.5 py-0.5 rounded-full border font-medium ${ROLE_BADGE[r]}`}
+                            title={r === u.role ? 'Peran Utama' : 'Peran Tambahan'}
+                          >
+                            {ROLE_META[r].icon} {ROLE_META[r].shortLabel}
+                          </span>
+                        ))}
+                        {u.roles.length > 1 && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-500/30 font-semibold">
+                            Multi-Role ({u.roles.length})
+                          </span>
+                        )}
                         {u.account_status !== 'approved' && (
                           <span
                             className={`text-[11px] px-2.5 py-0.5 rounded-full border font-semibold ${
@@ -512,17 +564,59 @@ export default function ManageUsersPage() {
                   />
                 </div>
 
+                <div className="rounded-xl bg-slate-900/70 border border-slate-700 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-white">
+                      Hak Akses / Multi-Role (Bisa pilih lebih dari 1)
+                    </label>
+                    <span className="text-[11px] font-semibold text-indigo-300">
+                      {editRoles.length} peran aktif
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {ROLE_OPTIONS.map((opt) => {
+                      const checked = editRoles.includes(opt.value)
+                      const meta = ROLE_META[opt.value]
+                      return (
+                        <label
+                          key={opt.value}
+                          className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition ${
+                            checked
+                              ? 'bg-indigo-600/15 border-indigo-500/50'
+                              : 'bg-slate-800/50 border-slate-700 hover:border-slate-600'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleEditRole(opt.value)}
+                            className="mt-0.5 rounded border-slate-600 bg-slate-900 text-indigo-500 focus:ring-indigo-500"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-white">
+                              {meta.icon} {opt.label}
+                            </p>
+                            <p className="text-[11px] text-slate-400">{opt.description}</p>
+                          </div>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">Role</label>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                      Peran Utama (Default)
+                    </label>
                     <select
-                      value={editRole}
+                      value={editRoles.includes(editRole) ? editRole : editRoles[0]}
                       onChange={(e) => setEditRole(e.target.value as AppRole)}
                       className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
                     >
-                      {ROLE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
+                      {editRoles.map((r) => (
+                        <option key={r} value={r}>
+                          {ROLE_META[r].icon} {ROLE_META[r].label}
                         </option>
                       ))}
                     </select>

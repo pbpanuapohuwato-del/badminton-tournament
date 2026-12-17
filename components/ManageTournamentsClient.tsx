@@ -53,7 +53,7 @@ async function fetchTournamentsData(
     supabase.from('tournaments').select('*').order('created_at', { ascending: false }),
     supabase.from('tournament_admins').select('*'),
     isSuperAdmin
-      ? supabase.from('profiles').select('*').eq('role', 'tournament_admin').order('full_name')
+      ? supabase.from('profiles').select('*').order('full_name')
       : Promise.resolve({ data: [] as Tables<'profiles'>[], error: null }),
     supabase.from('tv_court_displays').select('*'),
   ])
@@ -70,7 +70,12 @@ async function fetchTournamentsData(
     tournaments: filteredTournaments,
     error: tourRes.error ?? taRes.error ?? adminProfilesRes.error,
     assignments,
-    adminProfiles: adminProfilesRes.data ?? [],
+    adminProfiles: [...(adminProfilesRes.data ?? [])].sort((a, b) => {
+      const aHas = a.role === 'tournament_admin' || (a.roles ?? []).includes('tournament_admin')
+      const bHas = b.role === 'tournament_admin' || (b.roles ?? []).includes('tournament_admin')
+      if (aHas !== bHas) return aHas ? -1 : 1
+      return a.full_name.localeCompare(b.full_name)
+    }),
     tvDisplays: tvDisplaysRes.data ?? [],
   }
 }
@@ -1328,7 +1333,13 @@ export default function ManageTournamentsClient({
                               )
                             }
                           />
-                          <span>{adm.full_name}</span>
+                          <span className="flex-1 truncate">{adm.full_name}</span>
+                          {(adm.role === 'tournament_admin' ||
+                            (adm.roles ?? []).includes('tournament_admin')) && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 shrink-0">
+                              Admin Turnamen
+                            </span>
+                          )}
                         </label>
                       )
                     })}

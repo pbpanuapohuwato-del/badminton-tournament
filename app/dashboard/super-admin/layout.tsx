@@ -66,7 +66,13 @@ export default async function SuperAdminLayout({
   const session = await requireRole('super_admin')
 
   return (
-    <DashboardShell roleLabel="Super Admin" email={session.email} items={SUPER_ADMIN_NAV}>
+    <DashboardShell
+      roleLabel="Super Admin"
+      currentRole="super_admin"
+      roles={session.roles}
+      email={session.email}
+      items={SUPER_ADMIN_NAV}
+    >
       {children}
     </DashboardShell>
   )

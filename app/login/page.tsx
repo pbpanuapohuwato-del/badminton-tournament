@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { resizeAndCropSquareImage } from '@/utils/imageUpload'
+import { setActiveRoleCookieClient } from '@/utils/roleMeta'
 
 type AuthMode = 'login' | 'signup_pb' | 'forgot'
 
@@ -160,7 +161,8 @@ export default function LoginPage() {
         return
       }
 
-      router.push('/')
+      setActiveRoleCookieClient(null)
+      router.push('/pilih-peran')
       router.refresh()
       return
     }

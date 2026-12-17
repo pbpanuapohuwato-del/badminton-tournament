@@ -32,7 +32,7 @@ async function fetchClubsBundle(supabase: ReturnType<typeof createClient>) {
     supabase
       .from('profiles')
       .select('id, full_name, phone, club_name, club_id, account_status')
-      .eq('role', 'club_admin')
+      .contains('roles', ['club_admin'])
       .order('full_name', { ascending: true }),
   ])
   return { clubsRes, athletesRes, pbAdminsRes }

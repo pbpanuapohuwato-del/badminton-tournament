@@ -37,7 +37,13 @@ export default async function AthleteLayout({
   const session = await requireRole('athlete')
 
   return (
-    <DashboardShell roleLabel="Atlet" email={session.email} items={ATHLETE_NAV}>
+    <DashboardShell
+      roleLabel="Atlet"
+      currentRole="athlete"
+      roles={session.roles}
+      email={session.email}
+      items={ATHLETE_NAV}
+    >
       {children}
     </DashboardShell>
   )

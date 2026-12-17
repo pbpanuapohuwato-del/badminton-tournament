@@ -1,49 +1,41 @@
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { AppRole } from '@/utils/database.types'
 import { createClient } from '@/utils/supabase/server'
+import {
+  ACTIVE_ROLE_COOKIE,
+  ALL_APP_ROLES,
+  DASHBOARD_BY_ROLE,
+  normalizeAppRoles,
+} from '@/utils/roleMeta'
 
-/**
- * Satu-satunya sumber kebenaran pemetaan role -> route.
- * Dipakai login, halaman root, dan seluruh layout dashboard.
- */
-export const DASHBOARD_BY_ROLE: Record<AppRole, string> = {
-  super_admin: '/dashboard/super-admin',
-  tournament_admin: '/dashboard/tournament-admin',
-  club_admin: '/dashboard/club-admin',
-  athlete: '/dashboard/athlete',
-  referee: '/dashboard/referee',
-}
+export { DASHBOARD_BY_ROLE }
 
 export type Session = {
   userId: string
   email: string
+  /** Peran aktif saat ini (berdasarkan cookie jika valid & dimiliki, atau peran utama). */
   role: AppRole
+  /** Peran utama / default pada profiles.role. */
+  primaryRole: AppRole
+  /** Seluruh peran yang dimiliki akun ini (multi-role). */
+  roles: AppRole[]
+  fullName: string
+  avatarUrl: string | null
+  hasExplicitActiveRole: boolean
 }
 
-const APP_ROLES: readonly AppRole[] = [
-  'super_admin',
-  'tournament_admin',
-  'club_admin',
-  'athlete',
-  'referee',
-]
-
-/**
- * Kolom `role` disimpan sebagai `text` bebas, jadi nilainya tidak bisa
- * dipercaya begitu saja. Nilai yang tidak dikenal diperlakukan sebagai
- * 'athlete' — bukan pernah dinaikkan.
- */
 function toAppRole(value: string | null | undefined): AppRole {
-  return APP_ROLES.includes(value as AppRole) ? (value as AppRole) : 'athlete'
+  return ALL_APP_ROLES.includes(value as AppRole) ? (value as AppRole) : 'athlete'
 }
 
 /**
- * Membaca user + role di server. Role yang tidak dikenal atau tidak ditemukan
- * TIDAK PERNAH dinaikkan ke super_admin: default-nya 'athlete', role paling
- * rendah.
+ * Membaca user + daftar peran (multi-role) di server.
+ * Cookie `bp_active_role` hanya dijadikan preferensi jika peran tersebut benar-benar
+ * ada di dalam `profiles.roles` pengguna di database (tidak bisa dipalsukan).
  */
 export async function getSession(): Promise<Session | null> {
-  const supabase = await createClient()
+  const [supabase, cookieStore] = await Promise.all([createClient(), cookies()])
 
   const {
     data: { user },
@@ -53,29 +45,57 @@ export async function getSession(): Promise<Session | null> {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('role')
+    .select('role, roles, full_name, avatar_url')
     .eq('id', user.id)
     .maybeSingle()
+
+  const primaryRole = toAppRole(profile?.role)
+  const roles = normalizeAppRoles(primaryRole, profile?.roles)
+  const cookieRoleRaw = cookieStore.get(ACTIVE_ROLE_COOKIE)?.value
+  const hasExplicitActiveRole = Boolean(
+    cookieRoleRaw && roles.includes(cookieRoleRaw as AppRole)
+  )
+  const activeRole: AppRole = hasExplicitActiveRole
+    ? (cookieRoleRaw as AppRole)
+    : roles.includes(primaryRole)
+      ? primaryRole
+      : roles[0]
 
   return {
     userId: user.id,
     email: user.email ?? '',
-    role: toAppRole(profile?.role),
+    role: activeRole,
+    primaryRole,
+    roles,
+    fullName: profile?.full_name ?? user.email ?? 'Pengguna',
+    avatarUrl: profile?.avatar_url ?? null,
+    hasExplicitActiveRole,
   }
 }
 
 /**
- * Penjaga route. Wajib dipanggil di server component (layout paling ideal),
- * karena memakai cookies() yang hanya tersedia di server.
+ * Penjaga route multi-role. Mengizinkan masuk apabila akun memiliki salah satu
+ * peran di `allowed` dalam `session.roles`.
  */
 export async function requireRole(...allowed: AppRole[]): Promise<Session> {
   const session = await getSession()
 
   if (!session) redirect('/login')
 
-  if (!allowed.includes(session.role)) {
+  const hasAccess = session.roles.some((r) => allowed.includes(r))
+  if (!hasAccess) {
+    if (session.roles.length > 1) {
+      redirect('/pilih-peran')
+    }
     redirect(DASHBOARD_BY_ROLE[session.role])
   }
 
   return session
+}
+
+export function getEntryHrefForSession(session: Session): string {
+  if (session.roles.length > 1 && !session.hasExplicitActiveRole) {
+    return '/pilih-peran'
+  }
+  return DASHBOARD_BY_ROLE[session.role]
 }

@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -607,6 +607,56 @@ export type Database = {
             columns: ["club_id"]
             isOneToOne: false
             referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      club_managers: {
+        Row: {
+          assigned_by: string | null
+          club_id: string
+          created_at: string
+          id: string
+          position_label: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_by?: string | null
+          club_id: string
+          created_at?: string
+          id?: string
+          position_label?: string
+          user_id: string
+        }
+        Update: {
+          assigned_by?: string | null
+          club_id?: string
+          created_at?: string
+          id?: string
+          position_label?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "club_managers_assigned_by_fkey"
+            columns: ["assigned_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "club_managers_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "club_managers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1236,6 +1286,7 @@ export type Database = {
           origin_region: string | null
           phone: string | null
           role: Database["public"]["Enums"]["app_role"]
+          roles: Database["public"]["Enums"]["app_role"][]
         }
         ComputedFields: never
         Insert: {
@@ -1253,6 +1304,7 @@ export type Database = {
           origin_region?: string | null
           phone?: string | null
           role?: Database["public"]["Enums"]["app_role"]
+          roles?: Database["public"]["Enums"]["app_role"][]
         }
         Update: {
           account_status?: string
@@ -1269,6 +1321,7 @@ export type Database = {
           origin_region?: string | null
           phone?: string | null
           role?: Database["public"]["Enums"]["app_role"]
+          roles?: Database["public"]["Enums"]["app_role"][]
         }
         Relationships: [
           {
@@ -2107,6 +2160,7 @@ export type Database = {
           id: string
           phone: string
           role: Database["public"]["Enums"]["app_role"]
+          roles: Database["public"]["Enums"]["app_role"][]
         }[]
       }
       admin_merge_clubs: {
@@ -2117,6 +2171,21 @@ export type Database = {
         Args: { p_new_password: string; p_user_id: string }
         Returns: undefined
       }
+      admin_set_user_roles: {
+        Args: {
+          p_primary_role?: Database["public"]["Enums"]["app_role"]
+          p_roles: Database["public"]["Enums"]["app_role"][]
+          p_user_id: string
+        }
+        Returns: Database["public"]["Enums"]["app_role"][]
+      }
+      append_profile_role: {
+        Args: {
+          p_role: Database["public"]["Enums"]["app_role"]
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       can_access_chat_room: { Args: { p_room_id: string }; Returns: boolean }
       can_self_register_category: {
         Args: { p_category_id: string }
@@ -2125,6 +2194,33 @@ export type Database = {
       claim_athlete_profile: {
         Args: { p_nik: string; p_pbsi_id: string }
         Returns: string
+      }
+      club_admin_assign_manager: {
+        Args: {
+          p_club_id: string
+          p_position_label?: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      club_admin_remove_manager: {
+        Args: { p_club_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      club_list_eligible_managers: {
+        Args: { p_club_id: string }
+        Returns: {
+          assigned_at: string
+          athlete_id: string
+          avatar_url: string
+          email: string
+          full_name: string
+          is_manager: boolean
+          is_primary_admin: boolean
+          pbsi_id: string
+          position_label: string
+          user_id: string
+        }[]
       }
       current_role: { Args: Record<PropertyKey, never>; Returns: string }
       get_pohuwato_rankings: {
@@ -2146,6 +2242,14 @@ export type Database = {
           total_points: number
           tournaments_played: number
         }[]
+      }
+      has_any_role: {
+        Args: { p_roles: Database["public"]["Enums"]["app_role"][] }
+        Returns: boolean
+      }
+      has_role: {
+        Args: { p_role: Database["public"]["Enums"]["app_role"] }
+        Returns: boolean
       }
       is_account_approved: {
         Args: Record<PropertyKey, never>
@@ -2171,6 +2275,7 @@ export type Database = {
         }[]
       }
       manages_category: { Args: { p_category_id: string }; Returns: boolean }
+      manages_club: { Args: { p_club_id: string }; Returns: boolean }
       manages_group: { Args: { p_group_id: string }; Returns: boolean }
       manages_match: { Args: { p_match_id: string }; Returns: boolean }
       manages_registration: {

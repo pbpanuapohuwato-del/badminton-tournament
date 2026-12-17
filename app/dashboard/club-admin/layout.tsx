@@ -37,7 +37,13 @@ export default async function ClubAdminLayout({
   const session = await requireRole('club_admin')
 
   return (
-    <DashboardShell roleLabel="Admin Klub" email={session.email} items={CLUB_ADMIN_NAV}>
+    <DashboardShell
+      roleLabel="Admin PB"
+      currentRole="club_admin"
+      roles={session.roles}
+      email={session.email}
+      items={CLUB_ADMIN_NAV}
+    >
       {children}
     </DashboardShell>
   )

@@ -1,4 +1,4 @@
-import { DASHBOARD_BY_ROLE, getSession } from '@/utils/auth'
+import { getEntryHrefForSession, getSession } from '@/utils/auth'
 import { createClient } from '@/utils/supabase/server'
 import PublicHomeClient from '@/components/PublicHomeClient'
 
@@ -14,7 +14,7 @@ export default async function RootPage() {
       .maybeSingle(),
   ])
 
-  const dashboardHref = session ? DASHBOARD_BY_ROLE[session.role] : null
+  const dashboardHref = session ? getEntryHrefForSession(session) : null
 
   return (
     <PublicHomeClient

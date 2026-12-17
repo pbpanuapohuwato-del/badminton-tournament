@@ -44,6 +44,8 @@ export default async function TournamentAdminLayout({
   return (
     <DashboardShell
       roleLabel="Admin Turnamen"
+      currentRole="tournament_admin"
+      roles={session.roles}
       email={session.email}
       items={TOURNAMENT_ADMIN_NAV}
     >

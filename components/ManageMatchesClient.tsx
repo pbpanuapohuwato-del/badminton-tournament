@@ -74,7 +74,7 @@ async function fetchMatchesBundle(
     supabase
       .from('profiles')
       .select('*')
-      .eq('role', 'referee')
+      .contains('roles', ['referee'])
       .order('full_name', { ascending: true }),
     supabase.from('app_settings').select('app_title, logo_url').eq('id', 1).maybeSingle(),
     supabase

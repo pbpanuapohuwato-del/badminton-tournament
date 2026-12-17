@@ -45,7 +45,7 @@ export async function proxy(request: NextRequest) {
     return response
   }
 
-  if (!user && pathname.startsWith('/dashboard')) {
+  if (!user && (pathname.startsWith('/dashboard') || pathname.startsWith('/pilih-peran'))) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     url.search = ''
@@ -54,7 +54,7 @@ export async function proxy(request: NextRequest) {
 
   if (user && pathname === '/login') {
     const url = request.nextUrl.clone()
-    url.pathname = '/'
+    url.pathname = '/pilih-peran'
     url.search = ''
     return withCookies(NextResponse.redirect(url))
   }

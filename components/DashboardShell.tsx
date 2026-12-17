@@ -1,8 +1,15 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
+import type { AppRole } from '@/utils/database.types'
+import {
+  DASHBOARD_BY_ROLE,
+  ROLE_META,
+  normalizeAppRoles,
+  setActiveRoleCookieClient,
+} from '@/utils/roleMeta'
 import ThemeToggle from '@/components/ThemeToggle'
 
 export type NavIcon =
@@ -92,25 +99,64 @@ function IconSvg({ name, className = 'w-5 h-5' }: { name: NavIcon; className?: s
 
 function DashboardShellInner({
   roleLabel,
+  currentRole,
+  roles: initialRoles,
   email,
   items,
   children,
 }: {
   roleLabel: string
+  currentRole?: AppRole
+  roles?: AppRole[]
   email: string
   items: NavItem[]
   children: React.ReactNode
 }) {
   const [moreOpen, setMoreOpen] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [profileName, setProfileName] = useState('')
   const [avatarUrl, setAvatarUrl] = useState('')
+  const [userRoles, setUserRoles] = useState<AppRole[]>(initialRoles ?? [])
   const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
   const [logoUrl, setLogoUrl] = useState('')
   const [portalAppUrl, setPortalAppUrl] = useState('https://pbsipohuwato.vercel.app')
+  const desktopMenuRef = useRef<HTMLDivElement | null>(null)
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null)
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const router = useRouter()
   const supabase = createClient()
+
+  // Simpan peran aktif di cookie berdasarkan workspace yang sedang dibuka
+  useEffect(() => {
+    if (currentRole) {
+      setActiveRoleCookieClient(currentRole)
+    }
+  }, [currentRole])
+
+  // Tutup popover foto profil saat klik di luar atau tekan Escape
+  useEffect(() => {
+    if (!profileMenuOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (
+        desktopMenuRef.current?.contains(target) ||
+        mobileMenuRef.current?.contains(target)
+      ) {
+        return
+      }
+      setProfileMenuOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProfileMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [profileMenuOpen])
 
   useEffect(() => {
     let active = true
@@ -133,12 +179,13 @@ function DashboardShellInner({
       if (!user) return
       const { data } = await supabase
         .from('profiles')
-        .select('full_name, avatar_url')
+        .select('full_name, avatar_url, role, roles')
         .eq('id', user.id)
         .maybeSingle()
       if (!active || !data) return
       setProfileName(data.full_name)
       setAvatarUrl(data.avatar_url ?? '')
+      setUserRoles(normalizeAppRoles(data.role, data.roles))
     })
     return () => {
       active = false
@@ -216,15 +263,94 @@ function DashboardShellInner({
 
   const navigate = (href: string) => {
     setMoreOpen(false)
+    setProfileMenuOpen(false)
     router.push(href)
+  }
+
+  const handleSwitchRole = (targetRole: AppRole) => {
+    setProfileMenuOpen(false)
+    setMoreOpen(false)
+    setActiveRoleCookieClient(targetRole)
+    router.push(DASHBOARD_BY_ROLE[targetRole])
+    router.refresh()
   }
 
   const handleLogout = async () => {
     setMoreOpen(false)
+    setProfileMenuOpen(false)
+    setActiveRoleCookieClient(null)
     await supabase.auth.signOut()
     router.push('/login')
     router.refresh()
   }
+
+  const effectiveRoles = userRoles.length > 0 ? userRoles : currentRole ? [currentRole] : []
+  const hasMultiRole = effectiveRoles.length > 1
+
+  const renderProfileMenuContent = () => (
+    <div className="space-y-2.5">
+      <div className="pb-2.5 border-b border-slate-700/80">
+        <p className="text-xs font-bold text-white truncate">{profileName || email}</p>
+        <p className="text-[11px] text-slate-400 truncate">{email}</p>
+        <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-indigo-500/20 border border-indigo-500/30 px-2 py-0.5 text-[10px] font-semibold text-indigo-200">
+          {currentRole ? ROLE_META[currentRole].icon : '👤'} Aktif: {roleLabel}
+        </span>
+      </div>
+
+      {hasMultiRole && (
+        <div className="space-y-1.5 pb-2.5 border-b border-slate-700/80">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
+            🔄 Berpindah Mode Akses
+          </p>
+          {effectiveRoles.map((r) => {
+            const meta = ROLE_META[r]
+            const isCurrent = currentRole === r
+            return (
+              <button
+                key={r}
+                type="button"
+                onClick={() => handleSwitchRole(r)}
+                className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-left transition ${
+                  isCurrent
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-800/80 text-slate-200 hover:bg-slate-700'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm shrink-0">{meta.icon}</span>
+                  <span className="truncate">{meta.label}</span>
+                </span>
+                {isCurrent ? (
+                  <span className="text-[10px] font-bold opacity-90 shrink-0">✓ Aktif</span>
+                ) : (
+                  <span className="text-[10px] text-indigo-300 shrink-0">Pindah →</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <button
+          type="button"
+          onClick={() => navigate('/dashboard/profile')}
+          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition text-left"
+        >
+          <span>⚙️</span>
+          <span>Profil & Ubah Password</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleLogout()}
+          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/15 transition text-left"
+        >
+          <span>🚪</span>
+          <span>Keluar (Logout)</span>
+        </button>
+      </div>
+    </div>
+  )
 
   const primaryMobileItems = items.filter((i) => i.primaryMobile).slice(0, 3)
 
@@ -247,6 +373,40 @@ function DashboardShellInner({
                 {appTitle}
               </h2>
             </div>
+            {hasMultiRole && (
+              <div className="rounded-xl bg-slate-800/70 border border-slate-700 p-3 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+                  🔄 Ganti Mode Akses ({effectiveRoles.length} Peran)
+                </p>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {effectiveRoles.map((r) => {
+                    const meta = ROLE_META[r]
+                    const isCurrent = currentRole === r
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => handleSwitchRole(r)}
+                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-left transition ${
+                          isCurrent
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-900/70 text-slate-200 hover:bg-slate-700'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span>{meta.icon}</span>
+                          <span>{meta.label}</span>
+                        </span>
+                        <span className="text-[10px]">
+                          {isCurrent ? '✓ Aktif' : 'Pindah →'}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
             {portalAppUrl && (
               <a
                 href={portalAppUrl}
@@ -258,33 +418,41 @@ function DashboardShellInner({
               </a>
             )}
 
-            <button
-              type="button"
-              onClick={() => navigate('/dashboard/profile')}
-              className="mt-3 w-full flex items-center gap-3 rounded-xl bg-white/10 hover:bg-white/15 p-2.5 transition text-left"
-              title="Buka Profil Akun"
-            >
-              {avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={avatarUrl}
-                  alt={profileName || 'Profil'}
-                  className="w-9 h-9 rounded-full object-cover border border-white/30 shrink-0"
-                />
-              ) : (
-                <div className="w-9 h-9 rounded-full bg-indigo-500/40 border border-white/30 flex items-center justify-center text-xs font-bold text-white shrink-0">
-                  {avatarInitial}
+            <div ref={desktopMenuRef} className="relative mt-3">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                className="w-full flex items-center gap-3 rounded-xl bg-white/10 hover:bg-white/15 p-2.5 transition text-left"
+                title={hasMultiRole ? 'Profil & Ganti Peran' : 'Buka Menu Profil'}
+              >
+                {avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarUrl}
+                    alt={profileName || 'Profil'}
+                    className="w-9 h-9 rounded-full object-cover border border-white/30 shrink-0"
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-indigo-500/40 border border-white/30 flex items-center justify-center text-xs font-bold text-white shrink-0">
+                    {avatarInitial}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-white truncate">
+                    {profileName || email}
+                  </p>
+                  <span className="inline-block text-[10px] font-semibold text-indigo-200 truncate max-w-full">
+                    {roleLabel} {hasMultiRole ? `• ${effectiveRoles.length} Peran ▾` : '• Profil ▾'}
+                  </span>
+                </div>
+              </button>
+
+              {profileMenuOpen && (
+                <div className="absolute left-0 right-0 top-full mt-2 z-50 rounded-xl bg-slate-900 border border-slate-700 p-3 shadow-2xl">
+                  {renderProfileMenuContent()}
                 </div>
               )}
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-white truncate">
-                  {profileName || email}
-                </p>
-                <span className="inline-block text-[10px] font-semibold text-indigo-200">
-                  {roleLabel} • Edit Profil
-                </span>
-              </div>
-            </button>
+            </div>
           </div>
 
           <nav className="space-y-1.5">
@@ -355,25 +523,41 @@ function DashboardShellInner({
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <ThemeToggle compact />
-          <button
-            type="button"
-            onClick={() => navigate('/dashboard/profile')}
-            title="Profil Akun"
-            className="rounded-full focus:outline-none"
-          >
-            {avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={avatarUrl}
-                alt={profileName || 'Profil'}
-                className="w-8 h-8 rounded-full object-cover border border-indigo-400/50"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-full bg-indigo-600 border border-indigo-400/50 flex items-center justify-center text-xs font-bold text-white">
-                {avatarInitial}
+          <div ref={mobileMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setProfileMenuOpen((v) => !v)}
+              title={hasMultiRole ? 'Profil & Ganti Peran' : 'Menu Profil'}
+              className="relative rounded-full focus:outline-none"
+            >
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatarUrl}
+                  alt={profileName || 'Profil'}
+                  className="w-8 h-8 rounded-full object-cover border border-indigo-400/50"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-indigo-600 border border-indigo-400/50 flex items-center justify-center text-xs font-bold text-white">
+                  {avatarInitial}
+                </div>
+              )}
+              {hasMultiRole && (
+                <span
+                  className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-amber-400 text-slate-950 text-[8px] font-black flex items-center justify-center border border-slate-950"
+                  title={`${effectiveRoles.length} mode akses`}
+                >
+                  {effectiveRoles.length}
+                </span>
+              )}
+            </button>
+
+            {profileMenuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-64 z-50 rounded-xl bg-slate-900 border border-slate-700 p-3 shadow-2xl">
+                {renderProfileMenuContent()}
               </div>
             )}
-          </button>
+          </div>
         </div>
       </header>
 
@@ -458,6 +642,40 @@ function DashboardShellInner({
               })}
             </div>
 
+            {hasMultiRole && (
+              <div className="rounded-xl bg-slate-800/70 border border-slate-700 p-3 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+                  🔄 Ganti Mode Akses ({effectiveRoles.length} Peran)
+                </p>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {effectiveRoles.map((r) => {
+                    const meta = ROLE_META[r]
+                    const isCurrent = currentRole === r
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => handleSwitchRole(r)}
+                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-left transition ${
+                          isCurrent
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-900/70 text-slate-200 hover:bg-slate-700'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span>{meta.icon}</span>
+                          <span>{meta.label}</span>
+                        </span>
+                        <span className="text-[10px]">
+                          {isCurrent ? '✓ Aktif' : 'Pindah →'}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
             {portalAppUrl && (
               <a
                 href={portalAppUrl}
@@ -493,6 +711,8 @@ function DashboardShellInner({
 
 export default function DashboardShell(props: {
   roleLabel: string
+  currentRole?: AppRole
+  roles?: AppRole[]
   email: string
   items: NavItem[]
   children: React.ReactNode

@@ -37,6 +37,8 @@ async function fetchPortalBundle(supabase: ReturnType<typeof createClient>, user
     matchRes,
     profRes,
     settingsRes,
+    ownedClubsRes,
+    managedClubsRes,
   ] = await Promise.all([
     supabase
       .from('tournaments')
@@ -62,11 +64,16 @@ async function fetchPortalBundle(supabase: ReturnType<typeof createClient>, user
     supabase
       .from('profiles')
       .select(
-        'full_name, phone, club_name, club_pbsi_id, club_logo_url, account_status, account_verification_note, club_scope, origin_region'
+        'full_name, phone, club_id, club_name, club_pbsi_id, club_logo_url, account_status, account_verification_note, club_scope, origin_region'
       )
       .eq('id', userId)
       .maybeSingle(),
     supabase.from('app_settings').select('app_title, admin_whatsapp').eq('id', 1).maybeSingle(),
+    supabase.from('clubs').select('id, name, club_scope, origin_region').eq('admin_user_id', userId),
+    supabase
+      .from('club_managers')
+      .select('club_id, clubs(id, name, club_scope, origin_region)')
+      .eq('user_id', userId),
   ])
 
   return {
@@ -81,6 +88,8 @@ async function fetchPortalBundle(supabase: ReturnType<typeof createClient>, user
     matchRes,
     profRes,
     settingsRes,
+    ownedClubsRes,
+    managedClubsRes,
   }
 }
 
@@ -103,6 +112,8 @@ export default function SelfRegistrationPortal({
   const [groupMembers, setGroupMembers] = useState<Tables<'group_members'>[]>([])
   const [matches, setMatches] = useState<Tables<'matches'>[]>([])
   const [scheduleCatId, setScheduleCatId] = useState('')
+  const [managedClubIds, setManagedClubIds] = useState<string[]>([])
+  const [primaryManagedClubId, setPrimaryManagedClubId] = useState<string | null>(null)
 
   const router = useRouter()
   const pathname = usePathname()
@@ -197,15 +208,32 @@ export default function SelfRegistrationPortal({
       setGroups(res.grpRes.data ?? [])
       setGroupMembers(res.gmRes.data ?? [])
       setMatches(res.matchRes.data ?? [])
-      setProfileClubName(res.profRes.data?.club_name ?? '')
+      const ownedClubs = res.ownedClubsRes.data ?? []
+      const managedClubRows = (res.managedClubsRes.data ?? [])
+        .map((m) => (Array.isArray(m.clubs) ? m.clubs[0] : m.clubs))
+        .filter((c): c is { id: string; name: string; club_scope: string; origin_region: string } =>
+          Boolean(c)
+        )
+      const allManaged = [...ownedClubs, ...managedClubRows]
+      const uniqueClubIds = Array.from(
+        new Set([
+          ...allManaged.map((c) => c.id),
+          ...(res.profRes.data?.club_id ? [res.profRes.data.club_id] : []),
+        ])
+      )
+      const firstClub = allManaged[0]
+      setManagedClubIds(uniqueClubIds)
+      setPrimaryManagedClubId(firstClub?.id ?? res.profRes.data?.club_id ?? null)
+      setProfileClubName(firstClub?.name ?? res.profRes.data?.club_name ?? '')
+      const effectiveScope = firstClub?.club_scope ?? res.profRes.data?.club_scope
       setProfileClubScope(
-        res.profRes.data?.club_scope === 'external_guest'
+        effectiveScope === 'external_guest'
           ? 'external_guest'
-          : res.profRes.data?.club_scope === 'pohuwato_non_member'
+          : effectiveScope === 'pohuwato_non_member'
             ? 'pohuwato_non_member'
             : 'pohuwato_member'
       )
-      setProfileOriginRegion(res.profRes.data?.origin_region ?? '')
+      setProfileOriginRegion(firstClub?.origin_region ?? res.profRes.data?.origin_region ?? '')
       setProfileClubPbsiId(res.profRes.data?.club_pbsi_id ?? '')
       setProfileClubLogo(res.profRes.data?.club_logo_url ?? '')
       setProfileOfficialName(res.profRes.data?.full_name ?? '')
@@ -247,13 +275,15 @@ export default function SelfRegistrationPortal({
     () => new Map(categories.map((c) => [c.id, c])),
     [categories]
   )
-  const myAthletes = useMemo(
-    () =>
-      role === 'club_admin'
-        ? allAthletes.filter((a) => a.club_admin_id === userId)
-        : allAthletes.filter((a) => a.user_id === userId),
-    [allAthletes, role, userId]
-  )
+  const myAthletes = useMemo(() => {
+    if (role === 'club_admin') {
+      const clubIdSet = new Set(managedClubIds)
+      return allAthletes.filter(
+        (a) => a.club_admin_id === userId || (a.club_id !== null && clubIdSet.has(a.club_id))
+      )
+    }
+    return allAthletes.filter((a) => a.user_id === userId)
+  }, [allAthletes, role, userId, managedClubIds])
   const selfAthleteProfile = role === 'athlete' ? myAthletes[0] : undefined
   const openTournaments = useMemo(
     () => tournaments.filter((t) => t.status === 'registration'),
@@ -416,6 +446,7 @@ export default function SelfRegistrationPortal({
       ? await supabase.from('athletes').update(basePayload).eq('id', editingAthleteId)
       : await supabase.from('athletes').insert({
           ...basePayload,
+          club_id: role === 'club_admin' ? primaryManagedClubId : null,
           club_admin_id: role === 'club_admin' ? userId : null,
           user_id: role === 'athlete' ? userId : null,
           created_by: userId,

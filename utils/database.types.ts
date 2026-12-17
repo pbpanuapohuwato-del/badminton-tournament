@@ -416,6 +416,7 @@ export type Database = {
           advance_per_group: number
           created_at: string
           draw_settings: Json | null
+          eligibility_scope: string
           format: Database["public"]["Enums"]["tournament_format"]
           group_size: number
           id: string
@@ -432,6 +433,7 @@ export type Database = {
           advance_per_group?: number
           created_at?: string
           draw_settings?: Json | null
+          eligibility_scope?: string
           format?: Database["public"]["Enums"]["tournament_format"]
           group_size?: number
           id?: string
@@ -447,6 +449,7 @@ export type Database = {
           advance_per_group?: number
           created_at?: string
           draw_settings?: Json | null
+          eligibility_scope?: string
           format?: Database["public"]["Enums"]["tournament_format"]
           group_size?: number
           id?: string
@@ -622,6 +625,7 @@ export type Database = {
           address: string | null
           admin_user_id: string | null
           chairperson_name: string | null
+          club_scope: string
           created_at: string
           created_by: string | null
           district: string | null
@@ -631,6 +635,7 @@ export type Database = {
           logo_url: string | null
           name: string
           official_name: string | null
+          origin_region: string | null
           pbsi_id: string | null
           phone: string | null
           secretary_name: string | null
@@ -644,6 +649,7 @@ export type Database = {
           address?: string | null
           admin_user_id?: string | null
           chairperson_name?: string | null
+          club_scope?: string
           created_at?: string
           created_by?: string | null
           district?: string | null
@@ -653,6 +659,7 @@ export type Database = {
           logo_url?: string | null
           name: string
           official_name?: string | null
+          origin_region?: string | null
           pbsi_id?: string | null
           phone?: string | null
           secretary_name?: string | null
@@ -665,6 +672,7 @@ export type Database = {
           address?: string | null
           admin_user_id?: string | null
           chairperson_name?: string | null
+          club_scope?: string
           created_at?: string
           created_by?: string | null
           district?: string | null
@@ -674,6 +682,7 @@ export type Database = {
           logo_url?: string | null
           name?: string
           official_name?: string | null
+          origin_region?: string | null
           pbsi_id?: string | null
           phone?: string | null
           secretary_name?: string | null
@@ -1175,9 +1184,11 @@ export type Database = {
           club_logo_url: string | null
           club_name: string | null
           club_pbsi_id: string | null
+          club_scope: string
           created_at: string
           full_name: string
           id: string
+          origin_region: string | null
           phone: string | null
           role: Database["public"]["Enums"]["app_role"]
         }
@@ -1190,9 +1201,11 @@ export type Database = {
           club_logo_url?: string | null
           club_name?: string | null
           club_pbsi_id?: string | null
+          club_scope?: string
           created_at?: string
           full_name: string
           id: string
+          origin_region?: string | null
           phone?: string | null
           role?: Database["public"]["Enums"]["app_role"]
         }
@@ -1204,9 +1217,11 @@ export type Database = {
           club_logo_url?: string | null
           club_name?: string | null
           club_pbsi_id?: string | null
+          club_scope?: string
           created_at?: string
           full_name?: string
           id?: string
+          origin_region?: string | null
           phone?: string | null
           role?: Database["public"]["Enums"]["app_role"]
         }
@@ -1677,11 +1692,14 @@ export type Database = {
           birth_date: string | null
           club_id: string | null
           club_name: string | null
+          club_scope: string | null
+          club_status: string | null
           created_at: string | null
           full_name: string | null
           gender: Database["public"]["Enums"]["gender"] | null
           id: string | null
           nickname: string | null
+          origin_region: string | null
           pbsi_id: string | null
           photo_url: string | null
         }
@@ -2016,10 +2034,12 @@ export type Database = {
           club_logo_url: string
           club_name: string
           club_pbsi_id: string
+          club_scope: string
           created_at: string
           email: string
           full_name: string
           id: string
+          origin_region: string
           phone: string
         }[]
       }

@@ -62,7 +62,7 @@ async function fetchPortalBundle(supabase: ReturnType<typeof createClient>, user
     supabase
       .from('profiles')
       .select(
-        'full_name, phone, club_name, club_pbsi_id, club_logo_url, account_status, account_verification_note'
+        'full_name, phone, club_name, club_pbsi_id, club_logo_url, account_status, account_verification_note, club_scope, origin_region'
       )
       .eq('id', userId)
       .maybeSingle(),
@@ -125,6 +125,10 @@ export default function SelfRegistrationPortal({
 
   // Profil PB & Status Verifikasi Akun
   const [profileClubName, setProfileClubName] = useState('')
+  const [profileClubScope, setProfileClubScope] = useState<
+    'pohuwato_member' | 'pohuwato_non_member' | 'external_guest'
+  >('pohuwato_member')
+  const [profileOriginRegion, setProfileOriginRegion] = useState('')
   const [profileClubPbsiId, setProfileClubPbsiId] = useState('')
   const [profileClubLogo, setProfileClubLogo] = useState('')
   const [profileOfficialName, setProfileOfficialName] = useState('')
@@ -194,6 +198,14 @@ export default function SelfRegistrationPortal({
       setGroupMembers(res.gmRes.data ?? [])
       setMatches(res.matchRes.data ?? [])
       setProfileClubName(res.profRes.data?.club_name ?? '')
+      setProfileClubScope(
+        res.profRes.data?.club_scope === 'external_guest'
+          ? 'external_guest'
+          : res.profRes.data?.club_scope === 'pohuwato_non_member'
+            ? 'pohuwato_non_member'
+            : 'pohuwato_member'
+      )
+      setProfileOriginRegion(res.profRes.data?.origin_region ?? '')
       setProfileClubPbsiId(res.profRes.data?.club_pbsi_id ?? '')
       setProfileClubLogo(res.profRes.data?.club_logo_url ?? '')
       setProfileOfficialName(res.profRes.data?.full_name ?? '')
@@ -764,13 +776,41 @@ export default function SelfRegistrationPortal({
                         {tourCats.map((cat) => {
                           const teamBlockedForAthlete =
                             role === 'athlete' && cat.type === 'team'
+                          const localOnlyBlockedForGuest =
+                            role === 'club_admin' &&
+                            profileClubScope === 'external_guest' &&
+                            (cat.eligibility_scope === 'pohuwato_only' ||
+                              cat.eligibility_scope === 'pohuwato_members_only')
+                          const memberOnlyBlockedForNonMember =
+                            role === 'club_admin' &&
+                            profileClubScope === 'pohuwato_non_member' &&
+                            cat.eligibility_scope === 'pohuwato_members_only'
+                          const scopeBlocked =
+                            localOnlyBlockedForGuest || memberOnlyBlockedForNonMember
                           return (
                             <div
                               key={cat.id}
                               className="bg-slate-900/60 p-4 rounded-lg border border-slate-700 flex justify-between items-center gap-3"
                             >
                               <div>
-                                <h3 className="text-sm font-bold text-white">{cat.name}</h3>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <h3 className="text-sm font-bold text-white">{cat.name}</h3>
+                                  <span
+                                    className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                                      cat.eligibility_scope === 'pohuwato_members_only'
+                                        ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
+                                        : cat.eligibility_scope === 'pohuwato_only'
+                                          ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                          : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                                    }`}
+                                  >
+                                    {cat.eligibility_scope === 'pohuwato_members_only'
+                                      ? '🏛️ Khusus Anggota PBSI'
+                                      : cat.eligibility_scope === 'pohuwato_only'
+                                        ? '📍 Lokal Pohuwato'
+                                        : '🌐 Open'}
+                                  </span>
+                                </div>
                                 <p className="text-xs text-slate-400 mt-1">
                                   {CATEGORY_TYPE_LABEL[cat.type]} •{' '}
                                   {TOURNAMENT_FORMAT_LABEL[cat.format]} •{' '}
@@ -781,22 +821,34 @@ export default function SelfRegistrationPortal({
                               </div>
                               <button
                                 type="button"
-                                disabled={teamBlockedForAthlete || !isAccountApproved}
+                                disabled={
+                                  teamBlockedForAthlete ||
+                                  scopeBlocked ||
+                                  !isAccountApproved
+                                }
                                 onClick={() => openRegisterModal(cat)}
                                 title={
                                   !isAccountApproved
                                     ? 'Akun PB harus diverifikasi panitia terlebih dahulu'
-                                    : teamBlockedForAthlete
-                                      ? 'Kategori beregu didaftarkan melalui Admin Klub'
-                                      : undefined
+                                    : memberOnlyBlockedForNonMember
+                                      ? 'Kategori ini khusus PB Anggota Resmi yang telah disahkan Pengkab PBSI Pohuwato'
+                                      : localOnlyBlockedForGuest
+                                        ? `Kategori ini khusus PB domisili Pohuwato (akun Anda: PB Tamu ${profileOriginRegion || 'Luar Daerah'})`
+                                        : teamBlockedForAthlete
+                                          ? 'Kategori beregu didaftarkan melalui Admin Klub'
+                                          : undefined
                                 }
                                 className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 transition disabled:opacity-40"
                               >
                                 {!isAccountApproved
                                   ? 'Menunggu Verifikasi PB'
-                                  : teamBlockedForAthlete
-                                    ? 'Khusus Klub'
-                                    : 'Daftar'}
+                                  : memberOnlyBlockedForNonMember
+                                    ? 'Khusus Anggota PBSI'
+                                    : localOnlyBlockedForGuest
+                                      ? 'Khusus Lokal'
+                                      : teamBlockedForAthlete
+                                        ? 'Khusus Klub'
+                                        : 'Daftar'}
                               </button>
                             </div>
                           )

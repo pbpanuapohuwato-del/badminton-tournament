@@ -80,6 +80,9 @@ export default function ManageCategoriesClient({
   const [name, setName] = useState('')
   const [type, setType] = useState<CategoryType>('single')
   const [format, setFormat] = useState<TournamentFormat>('knockout')
+  const [eligibilityScope, setEligibilityScope] = useState<
+    'open' | 'pohuwato_only' | 'pohuwato_members_only'
+  >('open')
   const [registrationFee, setRegistrationFee] = useState('')
   const [groupSize, setGroupSize] = useState('4')
   const [advancePerGroup, setAdvancePerGroup] = useState('2')
@@ -136,6 +139,7 @@ export default function ManageCategoriesClient({
     setName('')
     setType('single')
     setFormat('knockout')
+    setEligibilityScope('open')
     setRegistrationFee('')
     setGroupSize('4')
     setAdvancePerGroup('2')
@@ -156,6 +160,13 @@ export default function ManageCategoriesClient({
     setName(c.name)
     setType(c.type)
     setFormat(c.format)
+    setEligibilityScope(
+      c.eligibility_scope === 'pohuwato_members_only'
+        ? 'pohuwato_members_only'
+        : c.eligibility_scope === 'pohuwato_only'
+          ? 'pohuwato_only'
+          : 'open'
+    )
     setRegistrationFee(c.registration_fee != null ? String(c.registration_fee) : '')
     setGroupSize(String(c.group_size))
     setAdvancePerGroup(String(c.advance_per_group))
@@ -190,6 +201,7 @@ export default function ManageCategoriesClient({
       name: name.trim(),
       type,
       format,
+      eligibility_scope: eligibilityScope,
       registration_fee: registrationFee ? Number(registrationFee) : null,
       group_size: format === 'knockout' ? 4 : Math.max(2, Number(groupSize) || 4),
       advance_per_group:
@@ -325,6 +337,14 @@ export default function ManageCategoriesClient({
                           ` (${c.group_size}/grup, lolos ${c.advance_per_group})`}
                         {c.format === 'round_robin' && ` (${c.group_size}/grup)`}
                       </p>
+                      <p>
+                        🌍 <strong>Peserta Diizinkan:</strong>{' '}
+                        {c.eligibility_scope === 'pohuwato_members_only'
+                          ? '🏛️ Khusus PB Anggota Resmi PBSI Pohuwato'
+                          : c.eligibility_scope === 'pohuwato_only'
+                            ? '📍 Lokal Domisili Pohuwato (Anggota PBSI & Non-Anggota)'
+                            : '🌐 Terbuka / Open (Semua PB termasuk Luar Daerah)'}
+                      </p>
                       {c.type === 'team' && (
                         <p>
                           👥 <strong>Susunan Beregu ({c.team_match_count ?? 3} Partai):</strong>{' '}
@@ -441,6 +461,31 @@ export default function ManageCategoriesClient({
                     <option value="knockout">Sistem Gugur (Knockout)</option>
                     <option value="group_knockout">Fase Grup/Pool + Sistem Gugur</option>
                     <option value="round_robin">Fase Grup/Pool Penuh (Round Robin)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Cakupan Peserta (Lokal Pohuwato vs Open)
+                  </label>
+                  <select
+                    value={eligibilityScope}
+                    onChange={(e) =>
+                      setEligibilityScope(
+                        e.target.value as 'open' | 'pohuwato_only' | 'pohuwato_members_only'
+                      )
+                    }
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    <option value="open">
+                      🌐 Terbuka / Open (Semua PB termasuk Luar Daerah)
+                    </option>
+                    <option value="pohuwato_only">
+                      📍 Lokal Domisili Pohuwato (PB Anggota PBSI &amp; PB Lokal Non-Anggota)
+                    </option>
+                    <option value="pohuwato_members_only">
+                      🏛️ Khusus Anggota Resmi PBSI Pohuwato (Hanya PB Disahkan Pengkab)
+                    </option>
                   </select>
                 </div>
 

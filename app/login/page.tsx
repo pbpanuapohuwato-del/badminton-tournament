@@ -8,9 +8,13 @@ import { resizeAndCropSquareImage } from '@/utils/imageUpload'
 
 type AuthMode = 'login' | 'signup_pb' | 'forgot'
 
+type ClubScopeOption = 'pohuwato_member' | 'pohuwato_non_member' | 'external_guest'
+
 type RegisteredPbSummary = {
   clubName: string
   clubPbsiId: string
+  clubScope: ClubScopeOption
+  originRegion: string
   officialName: string
   email: string
   phone: string
@@ -22,11 +26,18 @@ function buildPbWhatsAppUrl(
   appTitle: string,
   summary: RegisteredPbSummary
 ): string {
+  const scopeText =
+    summary.clubScope === 'external_guest'
+      ? `PB Tamu / Luar Daerah (${summary.originRegion || 'Luar Pohuwato'})`
+      : summary.clubScope === 'pohuwato_non_member'
+        ? 'PB Lokal Pohuwato (Non-Anggota / Komunitas)'
+        : 'PB Anggota PBSI Pohuwato (Menunggu Pengesahan Pengkab)'
   const lines = [
     `Halo Panitia ${appTitle},`,
     `Kami telah mendaftarkan Akun PB baru dengan rincian sebagai berikut:`,
     ``,
     `• Nama PB: ${summary.clubName}`,
+    `• Jenis PB: ${scopeText}`,
     `• ID PBSI PB: ${summary.clubPbsiId || '-'}`,
     `• Nama Official / PJ: ${summary.officialName}`,
     `• Email Akun: ${summary.email}`,
@@ -49,6 +60,8 @@ export default function LoginPage() {
 
   // Form Pendaftaran Akun PB
   const [clubName, setClubName] = useState('')
+  const [clubScope, setClubScope] = useState<ClubScopeOption>('pohuwato_non_member')
+  const [originRegion, setOriginRegion] = useState('')
   const [clubPbsiId, setClubPbsiId] = useState('')
   const [clubLogoUrl, setClubLogoUrl] = useState('')
   const [officialName, setOfficialName] = useState('')
@@ -177,6 +190,11 @@ export default function LoginPage() {
       setLoading(false)
       return
     }
+    if (clubScope === 'external_guest' && !originRegion.trim()) {
+      setErrorMsg('Untuk PB Tamu / Luar Daerah, asal Kabupaten/Kota/Provinsi wajib diisi.')
+      setLoading(false)
+      return
+    }
     if (password.length < 6) {
       setErrorMsg('Password minimal 6 karakter.')
       setLoading(false)
@@ -187,6 +205,9 @@ export default function LoginPage() {
       setLoading(false)
       return
     }
+
+    const finalOrigin =
+      clubScope === 'external_guest' ? originRegion.trim() : 'Kab. Pohuwato'
 
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
@@ -200,6 +221,8 @@ export default function LoginPage() {
           club_pbsi_id: clubPbsiId.trim() || null,
           club_logo_url: clubLogoUrl || null,
           avatar_url: officialPhotoUrl || null,
+          club_scope: clubScope,
+          origin_region: finalOrigin,
         },
       },
     })
@@ -214,6 +237,8 @@ export default function LoginPage() {
     setRegisteredPb({
       clubName: clubName.trim(),
       clubPbsiId: clubPbsiId.trim(),
+      clubScope,
+      originRegion: finalOrigin,
       officialName: officialName.trim(),
       email: email.trim(),
       phone: officialPhone.trim(),
@@ -414,9 +439,81 @@ export default function LoginPage() {
             {/* MODE: DAFTAR AKUN PB */}
             {mode === 'signup_pb' && (
               <div className="space-y-4">
-                <div className="rounded-xl bg-indigo-500/10 border border-indigo-500/30 p-3 text-xs text-indigo-300">
-                  Pendaftaran peserta turnamen dilakukan melalui <strong>Akun PB</strong>. Setelah
-                  mendaftar, akun akan diverifikasi oleh Admin Turnamen / Super Admin.
+                <div className="rounded-xl bg-indigo-500/10 border border-indigo-500/30 p-3 text-xs text-indigo-300 leading-relaxed">
+                  Pendaftaran peserta turnamen dilakukan melalui <strong>Akun PB</strong>. Tidak ada
+                  PB yang otomatis menjadi anggota Pengkab PBSI Pohuwato — pengesahan anggota resmi
+                  hanya dilakukan oleh <strong>Admin Pengkab PBSI Pohuwato</strong>.
+                </div>
+
+                {/* Pilihan Jenis PB (3 Klasifikasi) */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-slate-300">
+                    Status &amp; Domisili PB <span className="text-red-400">*</span>
+                  </label>
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setClubScope('pohuwato_member')}
+                      className={`text-left rounded-xl border p-3 transition ${
+                        clubScope === 'pohuwato_member'
+                          ? 'bg-indigo-600/20 border-indigo-400 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      <p className="text-xs font-bold">🏛️ PB Anggota Resmi PBSI Pohuwato</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Domisili Kab. Pohuwato yang sudah ber-SK / mengajukan pengesahan ke Pengkab
+                        PBSI Pohuwato.
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setClubScope('pohuwato_non_member')}
+                      className={`text-left rounded-xl border p-3 transition ${
+                        clubScope === 'pohuwato_non_member'
+                          ? 'bg-amber-600/20 border-amber-400 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      <p className="text-xs font-bold">
+                        🏸 PB Lokal Pohuwato (Non-Anggota / Komunitas)
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Domisili Kab. Pohuwato, namun belum/tidak bergabung menjadi anggota Pengkab
+                        PBSI Pohuwato. Dapat ikut kategori Open &amp; Lokal Domisili.
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setClubScope('external_guest')}
+                      className={`text-left rounded-xl border p-3 transition ${
+                        clubScope === 'external_guest'
+                          ? 'bg-sky-600/20 border-sky-400 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      <p className="text-xs font-bold">✈️ PB Tamu / Luar Daerah</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Berasal dari luar Kab. Pohuwato — khusus mengikuti kategori Open.
+                      </p>
+                    </button>
+                  </div>
+
+                  {clubScope === 'external_guest' && (
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1">
+                        Asal Kabupaten / Kota / Provinsi <span className="text-red-400">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={originRegion}
+                        onChange={(e) => setOriginRegion(e.target.value)}
+                        required
+                        placeholder="Contoh: Kota Gorontalo / Kab. Boalemo / Manado"
+                        className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white text-sm"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

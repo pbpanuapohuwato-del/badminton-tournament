@@ -55,6 +55,9 @@ export default function ManageClubsClient({ userId }: { userId: string }) {
   >([])
 
   const [search, setSearch] = useState('')
+  const [scopeFilter, setScopeFilter] = useState<
+    'all' | 'pohuwato_member' | 'pohuwato_non_member' | 'external_guest'
+  >('all')
   const [statusFilter, setStatusFilter] = useState<'all' | ClubStatus>('all')
   const [linkFilter, setLinkFilter] = useState<'all' | 'linked' | 'unlinked'>('all')
   const [loading, setLoading] = useState(true)
@@ -71,6 +74,10 @@ export default function ManageClubsClient({ userId }: { userId: string }) {
   const [pbsiId, setPbsiId] = useState('')
   const [logoUrl, setLogoUrl] = useState('')
   const [status, setStatus] = useState<ClubStatus>('active')
+  const [clubScope, setClubScope] = useState<
+    'pohuwato_member' | 'pohuwato_non_member' | 'external_guest'
+  >('pohuwato_member')
+  const [originRegion, setOriginRegion] = useState('Kab. Pohuwato')
   const [adminUserId, setAdminUserId] = useState('')
   const [chairpersonName, setChairpersonName] = useState('')
   const [secretaryName, setSecretaryName] = useState('')
@@ -135,6 +142,8 @@ export default function ManageClubsClient({ userId }: { userId: string }) {
     setPbsiId('')
     setLogoUrl('')
     setStatus('active')
+    setClubScope('pohuwato_member')
+    setOriginRegion('Kab. Pohuwato')
     setAdminUserId('')
     setChairpersonName('')
     setSecretaryName('')
@@ -156,6 +165,14 @@ export default function ManageClubsClient({ userId }: { userId: string }) {
     setPbsiId(c.pbsi_id ?? '')
     setLogoUrl(c.logo_url ?? '')
     setStatus((c.status === 'pending' || c.status === 'inactive' ? c.status : 'active') as ClubStatus)
+    setClubScope(
+      c.club_scope === 'external_guest'
+        ? 'external_guest'
+        : c.club_scope === 'pohuwato_non_member'
+          ? 'pohuwato_non_member'
+          : 'pohuwato_member'
+    )
+    setOriginRegion(c.origin_region ?? (c.club_scope === 'external_guest' ? '' : 'Kab. Pohuwato'))
     setAdminUserId(c.admin_user_id ?? '')
     setChairpersonName(c.chairperson_name ?? '')
     setSecretaryName(c.secretary_name ?? '')
@@ -205,6 +222,10 @@ export default function ManageClubsClient({ userId }: { userId: string }) {
       pbsi_id: pbsiId.trim() || null,
       logo_url: logoUrl.trim() || null,
       status,
+      club_scope: clubScope,
+      origin_region:
+        originRegion.trim() ||
+        (clubScope === 'pohuwato_member' ? 'Kab. Pohuwato' : 'Luar Pohuwato'),
       admin_user_id: adminUserId || null,
       chairperson_name: chairpersonName.trim() || null,
       secretary_name: secretaryName.trim() || null,
@@ -296,6 +317,7 @@ export default function ManageClubsClient({ userId }: { userId: string }) {
   const filteredClubs = useMemo(() => {
     const q = search.trim().toLowerCase()
     return clubs.filter((c) => {
+      if (scopeFilter !== 'all' && c.club_scope !== scopeFilter) return false
       if (statusFilter !== 'all' && c.status !== statusFilter) return false
       if (linkFilter === 'linked' && !c.admin_user_id) return false
       if (linkFilter === 'unlinked' && c.admin_user_id) return false
@@ -306,10 +328,11 @@ export default function ManageClubsClient({ userId }: { userId: string }) {
         (c.chairperson_name ?? '').toLowerCase().includes(q) ||
         (c.official_name ?? '').toLowerCase().includes(q) ||
         (c.district ?? '').toLowerCase().includes(q) ||
+        (c.origin_region ?? '').toLowerCase().includes(q) ||
         (c.phone ?? '').toLowerCase().includes(q)
       )
     })
-  }, [clubs, statusFilter, linkFilter, search])
+  }, [clubs, scopeFilter, statusFilter, linkFilter, search])
 
   const linkedCount = clubs.filter((c) => Boolean(c.admin_user_id)).length
   const totalLinkedAthletes = athletesLite.filter((a) => Boolean(a.club_id)).length
@@ -377,14 +400,32 @@ export default function ManageClubsClient({ userId }: { userId: string }) {
         )}
 
         {/* Filter & Pencarian */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama PB, ID PBSI, ketua, official, kecamatan..."
+            placeholder="Cari nama PB, ID PBSI, ketua, asal daerah..."
             className="md:col-span-2 rounded-lg bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm text-white"
           />
+          <select
+            value={scopeFilter}
+            onChange={(e) =>
+              setScopeFilter(
+                e.target.value as
+                  | 'all'
+                  | 'pohuwato_member'
+                  | 'pohuwato_non_member'
+                  | 'external_guest'
+              )
+            }
+            className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2.5 text-sm text-white"
+          >
+            <option value="all">Semua Jenis PB</option>
+            <option value="pohuwato_member">🏛️ Anggota PBSI Pohuwato</option>
+            <option value="pohuwato_non_member">🏸 Lokal Pohuwato (Non-Anggota)</option>
+            <option value="external_guest">✈️ PB Tamu / Luar Daerah</option>
+          </select>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'all' | ClubStatus)}
@@ -448,6 +489,21 @@ export default function ManageClubsClient({ userId }: { userId: string }) {
                             ID PBSI: {c.pbsi_id || '-'}
                             {c.district ? ` • Kec. ${c.district}` : ''}
                           </p>
+                          <span
+                            className={`mt-1 inline-block text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                              c.club_scope === 'external_guest'
+                                ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                : c.club_scope === 'pohuwato_non_member'
+                                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                  : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+                            }`}
+                          >
+                            {c.club_scope === 'external_guest'
+                              ? `✈️ PB Tamu • ${c.origin_region || 'Luar Daerah'}`
+                              : c.club_scope === 'pohuwato_non_member'
+                                ? '🏸 Lokal Pohuwato (Non-Anggota)'
+                                : '🏛️ Anggota PBSI Pohuwato'}
+                          </span>
                         </div>
                       </div>
                       <span
@@ -575,6 +631,46 @@ export default function ManageClubsClient({ userId }: { userId: string }) {
                       <option value="pending">Menunggu Verifikasi</option>
                       <option value="inactive">Nonaktif</option>
                     </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                      Klasifikasi PB
+                    </label>
+                    <select
+                      value={clubScope}
+                      onChange={(e) => {
+                        const next = e.target.value as
+                          | 'pohuwato_member'
+                          | 'pohuwato_non_member'
+                          | 'external_guest'
+                        setClubScope(next)
+                        if (next !== 'external_guest' && !originRegion) {
+                          setOriginRegion('Kab. Pohuwato')
+                        }
+                      }}
+                      className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
+                    >
+                      <option value="pohuwato_member">🏛️ Anggota Resmi PBSI Pohuwato</option>
+                      <option value="pohuwato_non_member">
+                        🏸 PB Lokal Pohuwato (Non-Anggota / Komunitas)
+                      </option>
+                      <option value="external_guest">✈️ PB Tamu / Luar Daerah (Open)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                      Asal Daerah (Kab/Kota/Provinsi)
+                    </label>
+                    <input
+                      type="text"
+                      value={originRegion}
+                      onChange={(e) => setOriginRegion(e.target.value)}
+                      placeholder="Contoh: Kab. Pohuwato / Kota Gorontalo"
+                      className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
+                    />
                   </div>
                 </div>
 

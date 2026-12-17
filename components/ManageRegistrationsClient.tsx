@@ -27,6 +27,8 @@ type PbAccountRow = {
   avatar_url: string | null
   account_status: string
   account_verification_note: string | null
+  club_scope: string
+  origin_region: string | null
   created_at: string
 }
 
@@ -1116,6 +1118,21 @@ export default function ManageRegistrationsClient({
                             <p className="text-xs text-slate-400 truncate">
                               ID PBSI: {pb.club_pbsi_id || '-'}
                             </p>
+                            <span
+                              className={`mt-1 inline-block text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                                pb.club_scope === 'external_guest'
+                                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                  : pb.club_scope === 'pohuwato_non_member'
+                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                    : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+                              }`}
+                            >
+                              {pb.club_scope === 'external_guest'
+                                ? `✈️ PB Tamu • ${pb.origin_region || 'Luar Daerah'}`
+                                : pb.club_scope === 'pohuwato_non_member'
+                                  ? '🏸 Lokal Pohuwato (Non-Anggota)'
+                                  : '🏛️ Anggota PBSI Pohuwato'}
+                            </span>
                           </div>
                         </div>
 

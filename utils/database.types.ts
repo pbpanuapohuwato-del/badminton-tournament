@@ -14,6 +14,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      announcement_events: {
+        Row: {
+          announcement_id: string
+          channel: string | null
+          created_at: string
+          event_type: string
+          id: string
+          visitor_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          announcement_id: string
+          channel?: string | null
+          created_at?: string
+          event_type: string
+          id?: string
+          visitor_id?: string | null
+        }
+        Update: {
+          announcement_id?: string
+          channel?: string | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          visitor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "announcement_events_announcement_id_fkey"
+            columns: ["announcement_id"]
+            isOneToOne: false
+            referencedRelation: "pengkab_announcements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_settings: {
         Row: {
           admin_whatsapp: string | null
@@ -1028,9 +1064,12 @@ export type Database = {
           is_pinned: boolean
           is_published: boolean
           published_at: string
+          reads_count: number
+          shares_count: number
           summary: string | null
           title: string
           updated_at: string
+          views_count: number
         }
         ComputedFields: never
         Insert: {
@@ -1043,9 +1082,12 @@ export type Database = {
           is_pinned?: boolean
           is_published?: boolean
           published_at?: string
+          reads_count?: number
+          shares_count?: number
           summary?: string | null
           title: string
           updated_at?: string
+          views_count?: number
         }
         Update: {
           category?: string
@@ -1057,9 +1099,12 @@ export type Database = {
           is_pinned?: boolean
           is_published?: boolean
           published_at?: string
+          reads_count?: number
+          shares_count?: number
           summary?: string | null
           title?: string
           updated_at?: string
+          views_count?: number
         }
         Relationships: [
           {
@@ -2025,6 +2070,10 @@ export type Database = {
     }
     Functions: {
       admin_delete_user: { Args: { p_user_id: string }; Returns: undefined }
+      admin_get_news_analytics: {
+        Args: { p_announcement_id?: string; p_days?: number }
+        Returns: Json
+      }
       admin_list_pb_accounts: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -2163,6 +2212,15 @@ export type Database = {
       review_transfer_request: {
         Args: { p_action: string; p_note?: string; p_request_id: string }
         Returns: string
+      }
+      track_announcement_event: {
+        Args: {
+          p_announcement_id: string
+          p_channel?: string
+          p_event_type: string
+          p_visitor_id?: string
+        }
+        Returns: boolean
       }
       verify_tv_court_code: {
         Args: { p_code: string }

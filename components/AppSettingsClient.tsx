@@ -13,7 +13,7 @@ export default function AppSettingsClient() {
   const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
   const [logoUrl, setLogoUrl] = useState('')
   const [adminWhatsapp, setAdminWhatsapp] = useState('')
-  const [portalAppUrl, setPortalAppUrl] = useState('https://pbsi-pohuwato-portal.vercel.app')
+  const [portalAppUrl, setPortalAppUrl] = useState('https://pbsipohuwato.vercel.app')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -28,7 +28,7 @@ export default function AppSettingsClient() {
       setAppTitle(res.data.app_title)
       setLogoUrl(res.data.logo_url ?? '')
       setAdminWhatsapp(res.data.admin_whatsapp ?? '')
-      setPortalAppUrl(res.data.portal_app_url ?? 'https://pbsi-pohuwato-portal.vercel.app')
+      setPortalAppUrl(res.data.portal_app_url ?? 'https://pbsipohuwato.vercel.app')
     }
     setLoading(false)
   }, [])
@@ -164,7 +164,7 @@ export default function AppSettingsClient() {
                 type="url"
                 value={portalAppUrl}
                 onChange={(e) => setPortalAppUrl(e.target.value)}
-                placeholder="https://pbsi-pohuwato-portal.vercel.app"
+                placeholder="https://pbsipohuwato.vercel.app"
                 className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
               />
               <p className="text-[11px] text-slate-400 mt-1">

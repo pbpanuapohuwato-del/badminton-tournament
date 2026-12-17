@@ -22,7 +22,7 @@ export default async function RootPage() {
       dashboardHref={dashboardHref}
       appTitle={settings?.app_title ?? 'BADMINTON PLANNER - PBSI POHUWATO'}
       logoUrl={settings?.logo_url ?? null}
-      portalAppUrl={settings?.portal_app_url ?? 'https://pbsi-pohuwato-portal.vercel.app'}
+      portalAppUrl={settings?.portal_app_url ?? 'https://pbsipohuwato.vercel.app'}
     />
   )
 }

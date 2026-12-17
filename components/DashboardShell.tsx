@@ -106,7 +106,7 @@ function DashboardShellInner({
   const [avatarUrl, setAvatarUrl] = useState('')
   const [appTitle, setAppTitle] = useState('BADMINTON PLANNER - PBSI POHUWATO')
   const [logoUrl, setLogoUrl] = useState('')
-  const [portalAppUrl, setPortalAppUrl] = useState('https://pbsi-pohuwato-portal.vercel.app')
+  const [portalAppUrl, setPortalAppUrl] = useState('https://pbsipohuwato.vercel.app')
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const router = useRouter()
